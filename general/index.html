@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Android Chromeなどには、ページ側が明示しない限り勝手に画面を暗く反転させる
+     「自動ダークテーマ」機能がある。請求書は白い紙であることが絶対条件なので、
+     このサイトはライト固定であるとブラウザに宣言して、反転の対象から外す。 -->
+<meta name="color-scheme" content="light">
+<!-- ファビコン。単一HTMLファイルで完結させる原則を守るため、外部の画像ファイルを
+     置かずにSVGをデータURIとして埋め込む。GitHub Pages側に何も追加しなくてよい。
+     図柄:藍の角丸地に生成りの請求書、朱色の落款を1つ。 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2032%2032%27%3E%3Crect%20width%3D%2732%27%20height%3D%2732%27%20rx%3D%277%27%20fill%3D%27%2317304A%27%2F%3E%3Crect%20x%3D%278%27%20y%3D%274.5%27%20width%3D%2716%27%20height%3D%2723%27%20rx%3D%272%27%20fill%3D%27%23F7F4EC%27%2F%3E%3Crect%20x%3D%2711%27%20y%3D%278.5%27%20width%3D%2710%27%20height%3D%272.2%27%20rx%3D%271.1%27%20fill%3D%27%2317304A%27%2F%3E%3Crect%20x%3D%2711%27%20y%3D%2713%27%20width%3D%2710%27%20height%3D%271.5%27%20rx%3D%27.75%27%20fill%3D%27%237C8A99%27%2F%3E%3Crect%20x%3D%2711%27%20y%3D%2716.4%27%20width%3D%277%27%20height%3D%271.5%27%20rx%3D%27.75%27%20fill%3D%27%237C8A99%27%2F%3E%3Ccircle%20cx%3D%2719.4%27%20cy%3D%2722.2%27%20r%3D%273.3%27%20fill%3D%27none%27%20stroke%3D%27%23C73E2E%27%20stroke-width%3D%271.5%27%2F%3E%3C%2Fsvg%3E">
+<meta name="theme-color" content="#17304A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Zen+Old+Mincho:wght@500;600;700&family=Noto+Serif+JP:wght@400;500;700&family=Kaisei+Decol:wght@500;700&family=M+PLUS+Rounded+1c:wght@400;500;700&family=Shippori+Mincho+B1:wght@500;600;700&display=swap" rel="stylesheet">
+<title>らくらく請求書(一般用) | 出演者のための請求書作成ツール</title>
+<style>
+:root{
+  /* metaタグと合わせて二重に宣言する。only を付けると、ブラウザ側の
+     ダークモード設定や強制ダーク機能があっても暗転させない。 */
+  color-scheme:only light;
+  --ink:#17304A;        /* 藍 */
+  --ink-soft:#3D5A7A;
+  --paper:#F7F4EC;      /* 生成り */
+  --card:#FFFFFF;
+  --shu:#C73E2E;        /* 朱肉 */
+  --shu-soft:#FBEDEA;
+  --sumi:#2A2A2A;
+  --muted:#7C8A99;
+  --line:#E3DED2;
+  --ok:#3E7A52;
+  --radius:14px;
+  /* ---- テーマで差し替える変数(既定=藍テーマ) ---- */
+  /* デザインテーマの見た目を端末によらず一定に保つため、Webフォントを先頭に置く。
+     読み込めなかったときのみOS標準の明朝/ゴシックに落ちる。 */
+  --font-title:'Shippori Mincho','Yu Mincho','Hiragino Mincho ProN',serif;
+  --font-body:'Noto Sans JP','Yu Gothic',Meiryo,sans-serif;
+  --sheet-muted-bg:#EFEDE6;   /* 請求書の見出し行・合計欄などの背景(ベージュ系のまま) */
+  --sheet-line:#1a1a1a;       /* 請求書の罫線・タイトル下線 */
+  --sheet-text:#1a1a1a;       /* 請求書の本文文字色 */
+  --sheet-bg:#FFFFFF;         /* 請求書の紙色(白) */
+  /* オリジナルは質感なしの真っ白。
+     ここを rgba(0,0,0,0)=「透明な黒」にしていたことが、PDFで紙が真っ黒に
+     なる不具合の原因だった。PDFの内部形式はグラデーションに透明度を直接
+     持たせられず別途マスクが必要で、環境によってはそれが欠落して透明度が
+     失われ、「不透明な黒」に化けてしまう。
+     同じ事故が起きても白のままで済むよう「透明な白」を指定する。 */
+  --sheet-grain:rgba(255,255,255,0);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:var(--font-body);
+  background:var(--paper);
+  color:var(--sumi);
+  line-height:1.7;
+  font-size:15px;
+}
+.app{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+
+/* ---------- header ---------- */
+header.top{
+  text-align:center;
+  padding:28px 0 20px;
+}
+header.top .kicker{
+  font-size:12px;letter-spacing:.25em;color:var(--ink-soft);
+  text-transform:uppercase;margin-bottom:6px;
+}
+header.top h1{
+  font-family:var(--font-title);
+  font-size:clamp(24px,6vw,32px);
+  color:var(--ink);
+  font-weight:700;
+  letter-spacing:.08em;
+}
+header.top p.lead{
+  margin-top:10px;font-size:13.5px;color:var(--ink-soft);
+}
+/* ブラウザ推奨の注意書き。目立ちすぎると本文より先に読まれてしまうので、
+   朱色は絵文字と枠線だけに留め、文字は通常の本文色に近づける。 */
+header.top p.browser-note{
+  display:inline-flex;gap:8px;align-items:flex-start;text-align:left;
+  margin:14px auto 0;padding:8px 14px;
+  border:1px solid var(--shu);border-radius:8px;
+  background:rgb(199 62 46 / .05);
+  font-size:12.5px;line-height:1.6;color:var(--ink);
+  max-width:520px;
+}
+header.top p.browser-note b{color:var(--shu)}
+
+/* ---------- design picker(印刷デザインの選択。STEP4内で使う) ---------- */
+.design-picker{margin:14px 0 18px}
+.design-picker-label{
+  font-size:12px;font-weight:700;color:var(--ink-soft);margin-bottom:8px;
+}
+.design-picker-row{
+  /* テーマが増えても全部が一度に見えるよう、収まらない分は次の行へ送る
+     (以前は横スクロールで、スマホでは後ろのテーマが画面の外に隠れていた)。
+     1つの幅は64px以上(6文字のテーマ名が1行に収まる幅)。スマホは1行に5つ。 */
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));
+  gap:10px 8px;padding:4px 2px;
+}
+@media(max-width:520px){
+  .design-picker-row{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 4px}
+}
+.design-swatch{
+  width:100%;min-width:0;padding:0;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;align-items:center;gap:5px;
+  background:none;border:none;font-family:inherit;
+}
+.design-swatch .dot{
+  width:34px;height:34px;border-radius:50%;
+  border:2px solid transparent;position:relative;
+  background:linear-gradient(135deg, var(--sw-a) 0%, var(--sw-a) 50%, var(--sw-b) 50%, var(--sw-b) 100%);
+  transition:transform .1s ease, border-color .1s ease;
+}
+.design-swatch:hover .dot{transform:scale(1.08)}
+.design-swatch.active .dot{border-color:var(--ink)}
+.design-swatch.active .dot::after{
+  content:"✓";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-size:13px;font-weight:700;text-shadow:0 0 3px rgba(0,0,0,.6);
+}
+.design-swatch .nm{font-size:10px;color:var(--muted);text-align:center;line-height:1.3}
+.design-swatch.active .nm{color:var(--ink);font-weight:700}
+/* 角印に入れる文字の入力欄。「透かしと落款」を選んだときだけ出す(JSの applyDesignTheme) */
+.seal-field{margin:10px 0 0}
+.field.seal-field input[type=text]{width:9em;text-align:center;font-size:18px}
+
+/* ---------- progress (stamp rail) ---------- */
+.rail{
+  display:flex;justify-content:center;gap:6px;
+  align-items:center;margin:18px 0 26px;flex-wrap:wrap;
+}
+.rail .stamp{
+  display:flex;align-items:center;gap:6px;
+  font-size:12px;color:var(--muted);
+}
+.rail .stamp .circle{
+  width:30px;height:30px;border-radius:50%;
+  border:2px solid var(--line);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-title);font-weight:700;font-size:13px;
+  color:var(--muted);background:#fff;
+  transition:all .3s ease;
+}
+.rail .stamp.done .circle{
+  border-color:var(--shu);color:#fff;background:var(--shu);
+  transform:rotate(-8deg);
+  box-shadow:0 1px 4px rgba(199,62,46,.35);
+}
+.rail .stamp.done{color:var(--shu)}
+.rail .dash{width:16px;height:2px;background:var(--line);border-radius:2px}
+
+/* ---------- section cards ---------- */
+section.step{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:22px 18px;
+  margin-bottom:22px;
+  box-shadow:0 1px 3px rgba(23,48,74,.05);
+}
+.step-head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.step-head .num{
+  font-family:var(--font-title);
+  color:var(--shu);font-weight:700;font-size:15px;
+  border:1.5px solid var(--shu);border-radius:50%;
+  width:28px;height:28px;min-width:28px;
+  display:flex;align-items:center;justify-content:center;
+  transform:rotate(-6deg);
+}
+.step-head h2{
+  font-family:var(--font-title);
+  font-size:19px;color:var(--ink);font-weight:600;letter-spacing:.05em;
+}
+.step-desc{font-size:13px;color:var(--muted);margin-bottom:16px}
+
+/* ---------- guide box ---------- */
+details.guide{
+  background:var(--shu-soft);
+  border-radius:10px;
+  padding:10px 14px;
+  margin:10px 0 14px;
+  font-size:13px;
+}
+details.guide summary{
+  cursor:pointer;font-weight:700;color:var(--shu);
+  font-size:13px;list-style:none;
+  display:flex;align-items:center;gap:6px;
+}
+details.guide summary::-webkit-details-marker{display:none}
+details.guide summary::before{content:"❓";font-size:12px}
+details.guide[open] summary{margin-bottom:6px}
+details.guide p{margin:6px 0;color:#5A3530}
+details.guide p b{color:var(--shu)}
+
+/* ---------- form ---------- */
+.field{margin-bottom:14px}
+.field label{
+  display:block;font-size:13px;font-weight:700;
+  color:var(--ink);margin-bottom:5px;
+}
+.field label .opt{
+  font-size:11px;font-weight:500;color:#fff;background:var(--muted);
+  border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;
+}
+.field label .req{
+  font-size:11px;font-weight:500;color:#fff;background:var(--shu);
+  border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:1px;
+}
+.field input[type=text],.field input[type=date],.field input[type=number],
+.field textarea,.field select{
+  width:100%;
+  border:1.5px solid var(--line);
+  border-radius:8px;
+  padding:10px 12px;
+  font-size:15px;
+  font-family:inherit;
+  background:#FDFCF9;
+  color:var(--sumi);
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.field input:hover,.field textarea:hover,.field select:hover{
+  border-color:var(--ink-soft);
+}
+.field input:focus,.field textarea:focus,.field select:focus{
+  outline:2px solid var(--ink-soft);outline-offset:1px;border-color:var(--ink-soft);
+}
+.field .hint{font-size:12px;color:var(--muted);margin-top:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+
+/* toggle & radio pills */
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pills label{
+  border:1.5px solid var(--line);border-radius:999px;
+  padding:7px 14px;font-size:13px;cursor:pointer;
+  background:#fff;color:var(--ink-soft);font-weight:500;
+  display:flex;align-items:center;gap:6px;
+  transition:all .15s ease;
+}
+.pills input{display:none}
+.pills label:has(input:checked){
+  background:var(--ink);color:#fff;border-color:var(--ink);
+}
+.checkline{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;font-weight:500;color:var(--ink)}
+.checkline input{width:18px;height:18px;accent-color:var(--shu)}
+
+/* preset button */
+.preset-btn{
+  display:inline-flex;align-items:center;gap:8px;
+  background:#fff;border:1.5px solid var(--ink);
+  color:var(--ink);border-radius:999px;
+  padding:9px 18px;font-size:14px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+  transition:all .15s ease;
+}
+.preset-btn:hover{background:var(--ink);color:#fff}
+.preset-btn.active{background:var(--ink);color:#fff}
+.preset-btn.ghost{border-color:var(--muted);color:var(--muted)}
+.preset-btn.ghost:hover{background:var(--muted);color:#fff}
+
+/* items cards */
+.item-card{
+  border:1.5px solid var(--line);border-radius:10px;
+  padding:10px;margin-bottom:10px;background:#FDFCF9;
+}
+.item-card input,.item-card select{
+  border:1.5px solid var(--line);border-radius:8px;
+  padding:9px 10px;font-size:14px;font-family:inherit;
+  background:#fff;width:100%;color:var(--sumi);
+  transition:border-color .15s ease;
+}
+.item-card input:hover,.item-card select:hover{border-color:var(--ink-soft)}
+.item-card input:focus,.item-card select:focus{outline:2px solid var(--ink-soft);outline-offset:1px}
+.ic-top{display:flex;gap:6px;margin-bottom:8px;align-items:center}
+.ic-top input{flex:1}
+.ic-bottom{display:grid;grid-template-columns:1.25fr .65fr 1fr .9fr;gap:8px;align-items:end}
+@media(max-width:520px){.ic-bottom{grid-template-columns:1fr 1fr}}
+.ic-f label{font-size:11px;color:var(--muted);font-weight:700;display:block;margin-bottom:3px}
+.ic-f label .cls-hint{font-weight:400;color:var(--muted);font-size:10px;margin-left:4px}
+@media(max-width:520px){.ic-f label .cls-hint{display:block;margin-left:0;margin-top:1px}}
+.ic-amt{text-align:right}
+.ic-amt .v{
+  font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink);
+  padding:9px 2px;display:block;font-size:15px;
+}
+.item-card .del{
+  border:none;background:none;color:var(--muted);
+  font-size:20px;cursor:pointer;padding:4px 8px;line-height:1;
+}
+.item-card .del:hover{color:var(--shu)}
+.add-row{
+  border:1.5px dashed var(--line);background:none;color:var(--ink-soft);
+  border-radius:8px;padding:9px;width:100%;cursor:pointer;
+  font-size:13.5px;font-weight:700;font-family:inherit;
+}
+.add-row:hover{border-color:var(--ink-soft);background:#fff}
+
+/* calc summary */
+.calc{
+  background:var(--paper);border-radius:10px;
+  padding:14px 16px;margin-top:14px;font-size:14px;
+}
+.calc .row{display:flex;justify-content:space-between;padding:3px 0}
+.calc .row.total{
+  border-top:2px solid var(--ink);margin-top:8px;padding-top:9px;
+  font-weight:700;font-size:16px;color:var(--ink);
+}
+.calc .row .minus{color:var(--shu)}
+.calc .num{font-variant-numeric:tabular-nums;font-weight:500}
+
+/* ---------- preview ---------- */
+.preview-wrap{
+  background:#DDD8CB;
+  border-radius:var(--radius);
+  padding:16px;overflow:hidden;
+}
+.sheet-scaler{transform-origin:top left;position:relative}
+
+/* ---------- preview dock(プレビューの置き場所) ----------
+   プレビューは、入力しながらいつも見えるように、手順の外の1か所(.preview-dock)に置く。
+   請求書の紙面(#invoiceSheet)はページに1枚しか置けないので、置き場所も1か所だけ。
+   ・横幅1000px以上(PC):画面を左右に分け、左に入力、右にプレビューを固定する。
+   ・それより狭い画面(スマホ):画面の上に小さな「のぞき窓」を固定し、入力中の項目が
+     入る場所を拡大して映す。窓を押すと全体が開く。
+   印刷のときは、この置き場所だけを残してほかを隠す(@media print 参照)。
+   紙面をどこへ動かすか・どれだけ拡大するかは、JSの scaleSheet() と updateLive() が決める。 */
+.preview-dock .dock-title{font-size:12px;font-weight:700;color:var(--ink-soft);margin-bottom:8px}
+/* 目印:いま入力している項目が、請求書のどこに入るかを示す枠。
+   紙面の中ではなく、紙面の上に重ねた別の要素なので、印刷にも PNG にも写らない。
+   色は、9つのテーマのどの色ともかぶらない淡いだいだい。 */
+.live-hl{
+  position:absolute;pointer-events:none;z-index:5;
+  border:2px solid #F0A066;border-radius:6px;background:rgba(240,160,102,.10);
+  opacity:0;transition:left .2s,top .2s,width .2s,height .2s,opacity .2s;
+}
+.live-hl.on{opacity:1}
+.peek-tab,.btn.peek-open-btn{display:none}
+@media(min-width:1000px){
+  /* 左の入力欄の幅(--form-w)と、画面が広いときの左右の余白(--side-gap)。
+     紙面の大きさは画面の高さで決まる(A4が1枚収まる幅 --sheet-fit。scaleSheet() の計算に合わせた見積もり)。
+     右側をそれより広く取っても余白になるだけなので、入力欄と紙面を隣り合わせにして、
+     余った幅は左右に同じだけ振り分ける(2026-12-01、岬さんの判断)。 */
+  :root{
+    /* 紙面は実寸(794px+まわり32px)より大きくはしない */
+    --sheet-fit:min(826px,calc((100vh - 60px) * 0.707 + 32px));
+    /* 入力欄は、紙面の横に余りがあるときだけ 720px まで広げる。余りがない窓(縦に長い窓など)では
+       今までどおり 600px まで。入力欄を広げたせいで紙面が縮むことがないように */
+    --form-w:clamp(440px,42vw,max(600px,min(720px,calc(100vw - 56px - var(--sheet-fit)))));
+    /* 56px = 入力欄と紙面の間20px+右端の最小の余白16px+紙面の置き場所のスクロールバーぶんの見込み20px */
+    --side-gap:max(0px,calc((100vw - var(--form-w) - 56px - var(--sheet-fit)) / 2));
+  }
+  .app{max-width:none;width:var(--form-w);margin:0 0 0 var(--side-gap)}
+  .preview-dock{
+    position:fixed;top:0;bottom:0;
+    left:calc(var(--side-gap) + var(--form-w) + 20px);right:max(16px,var(--side-gap));
+    padding:14px 0;display:flex;flex-direction:column;
+  }
+  .dock-body{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;align-items:flex-start}
+  .dock-body .preview-wrap{flex:none}
+}
+@media(max-width:999.98px){
+  /* のぞき窓(高さ160px)のぶん、ページの上を空ける。手順へ飛ぶときも窓に隠れない位置で止める */
+  html{scroll-padding-top:176px}
+  body{padding-top:168px}
+  .preview-dock{
+    position:fixed;top:0;left:0;right:0;height:160px;z-index:50;
+    background:#DDD8CB;border-bottom:2px solid var(--ink);overflow:hidden;cursor:pointer;
+  }
+  .preview-dock .dock-title{display:none}
+  /* 窓の中の紙面は実寸(幅794px+まわり16pxずつ)で置き、transform で動かして拡大・縮小する。
+     ここに transition(なめらかに動かす指定)を付けてはいけない。付けると、印刷のときに
+     紙の下端の飾り(position:fixed)の基準が紙ではなくこの枠になり、最後のページで
+     枠や帯が本文の終わりで止まってしまう(印刷用に transition:none を指定しても直らない。
+     2026-11-29 に踏んだ)。 */
+  .preview-dock .preview-wrap{
+    width:826px;background:none;border-radius:0;overflow:visible;
+    transform-origin:0 0;
+  }
+  .peek-tab{
+    display:block;position:absolute;right:6px;bottom:6px;z-index:6;
+    border:none;background:var(--ink);color:#fff;font-family:inherit;font-size:11px;
+    padding:4px 10px;border-radius:999px;cursor:pointer;
+  }
+  .btn.peek-open-btn{display:inline-flex;margin-bottom:4px}
+  /* 全体を開いたとき */
+  body.preview-open{overflow:hidden}
+  body.preview-open .preview-dock{height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;cursor:default}
+  /* 縮めて映した紙面の、見た目の大きさぶんだけを送れるようにする(高さはJSの updateLive() が入れる) */
+  body.preview-open .dock-body{overflow:hidden}
+  body.preview-open .peek-tab{position:fixed;right:10px;bottom:14px;font-size:13px;padding:9px 16px}
+}
+/* PNG保存の撮影中は、置き場所の固定・切り抜き・紙面を動かす指定をすべて止めて、
+   紙面をふつうの流れの中に置く(JSの pngBtn の処理を参照)。手順4の中に置いていた
+   ころと同じ条件で撮るための指定。 */
+body.capturing .preview-dock{position:static!important;height:auto!important;overflow:visible!important;padding:0!important;border:none!important}
+body.capturing .dock-body{display:block!important;overflow:visible!important;height:auto!important}
+body.capturing .preview-dock .preview-wrap{transform:none!important;transition:none!important}
+/* 撮影の途中で画面の大きさが変わるなどして scaleSheet() が走っても、等倍のまま撮れるようにする */
+body.capturing .sheet-scaler{transform:none!important;height:auto!important}
+
+/* ---------- action buttons ---------- */
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.btn{
+  flex:1;min-width:150px;
+  border:none;border-radius:10px;
+  padding:14px 18px;font-size:15px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  transition:transform .1s ease, background-color .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--shu);color:#fff;box-shadow:0 2px 8px rgb(0 0 0/.18)}
+.btn.primary:hover{filter:brightness(.88)}
+.btn.secondary{background:var(--ink);color:#fff}
+.btn.secondary:hover{filter:brightness(.75)}
+.btn.outline{background:#fff;color:var(--ink-soft);border:1.5px solid var(--line)}
+.btn.outline:hover{border-color:var(--ink-soft);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.save-note{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
+
+/* PDF保存時に一度だけ必要なブラウザ側の設定。
+   CSSで@page{margin:0}を指定しても、印刷ダイアログの余白設定が
+   「デフォルト」のままだとブラウザ側が優先されて余白が付いてしまう。
+   ツール側では変えられない部分なので、手順として明示する。
+   ヘッダーの朱色の注意書きと competing しないよう、藍系の落ち着いた配色にする。 */
+.print-setting{
+  margin-top:14px;padding:13px 16px;
+  border:1px solid var(--line);border-left:3px solid var(--ink);
+  border-radius:8px;background:#fff;
+  text-align:left;
+}
+.print-setting .ps-head{
+  font-size:13px;font-weight:700;color:var(--ink);margin-bottom:6px;
+}
+.print-setting .ps-lead{font-size:12.5px;color:var(--sumi);line-height:1.7}
+.print-setting .ps-list{
+  list-style:none;margin:9px 0;padding:0;
+  display:flex;flex-wrap:wrap;gap:8px;
+}
+.print-setting .ps-list li{
+  flex:1 1 200px;
+  background:var(--paper);border:1px solid var(--line);border-radius:6px;
+  padding:8px 11px;font-size:12.5px;color:var(--ink);line-height:1.6;
+}
+.print-setting .ps-list b{display:block;font-size:11.5px;color:var(--muted);font-weight:700}
+.print-setting .ps-list .ps-val{font-weight:700;color:var(--shu)}
+.print-setting .ps-note{font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:2px}
+
+/* warn */
+.warnbox{
+  display:none;background:#FFF6E5;border:1px solid #EAD9AE;
+  border-radius:10px;padding:10px 14px;font-size:13px;color:#7A5A18;
+  margin-bottom:12px;
+}
+.warnbox.show{display:block}
+
+/* final check (strong reminder) */
+.finalcheck{
+  background:#fff;border:2px solid var(--shu);border-radius:12px;
+  padding:16px 18px;margin-bottom:16px;
+}
+.finalcheck .fc-title{
+  font-weight:700;color:var(--shu);font-size:15px;
+  display:flex;align-items:center;gap:6px;margin-bottom:8px;
+}
+.finalcheck ul{list-style:none;margin:0;padding:0}
+.finalcheck li{
+  position:relative;padding:7px 0 7px 26px;
+}
+.finalcheck li::before{
+  content:"☐";color:var(--shu);font-size:15px;
+  position:absolute;left:0;top:7px;
+}
+.finalcheck li .fc-h{
+  font-weight:700;color:var(--ink);font-size:14px;margin-bottom:2px;
+}
+.finalcheck li .fc-d{
+  font-size:13px;color:var(--ink-soft);line-height:1.55;
+}
+
+/* submission method (step 5) */
+.submitbox{
+  background:var(--ink);color:#fff;
+  border-radius:var(--radius);
+  padding:22px 20px;
+}
+.submitbox .sb-note{
+  display:flex;align-items:center;gap:10px;
+  background:rgba(255,255,255,.12);color:#fff;
+  border-radius:10px;padding:12px 16px;margin-bottom:16px;
+  font-weight:600;font-size:15.5px;line-height:1.6;
+}
+.submitbox .sb-note .mark{font-size:18px;flex-shrink:0}
+.submitbox .sb-lead{font-size:14px;margin-bottom:14px;color:#EAF0F6}
+.submitbox .sb-card{
+  background:#fff;color:var(--sumi);
+  border-radius:10px;padding:16px 18px;margin-bottom:14px;
+}
+.submitbox .sb-card .sb-label{
+  font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.05em;
+  margin-bottom:2px;
+}
+.submitbox .sb-card .sb-value{
+  font-size:16px;font-weight:700;color:var(--ink);
+  margin-bottom:12px;word-break:break-all;
+}
+.submitbox .sb-card .sb-value:last-child{margin-bottom:0}
+.submitbox .sb-why{font-size:12.5px;color:#CBD8E6;line-height:1.7}
+/* mail launch buttons */
+.submitbox .sb-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.submitbox .sb-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  border:none;border-radius:10px;cursor:pointer;
+  font-family:inherit;font-weight:700;line-height:1.4;
+  padding:13px 18px;font-size:15px;
+  transition:filter .12s ease, transform .06s ease;
+}
+.submitbox .sb-btn:active{transform:translateY(1px)}
+.submitbox .sb-btn:hover{filter:brightness(1.06)}
+.submitbox .sb-btn.primary{flex:1 1 220px;background:#E5C77E;color:#17304A}
+.submitbox .sb-btn.sub{
+  flex:0 1 auto;background:rgba(255,255,255,.14);color:#fff;
+  font-size:13.5px;padding:13px 14px;font-weight:600;
+}
+.submitbox.neutral .sb-btn.primary{background:var(--ink);color:#fff}
+.submitbox.neutral .sb-btn.sub{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.submitbox .sb-attach{
+  display:flex;gap:9px;align-items:flex-start;
+  background:rgba(255,255,255,.10);border-radius:10px;
+  padding:11px 14px;margin-bottom:14px;
+  font-size:12.5px;line-height:1.65;color:#EAF0F6;
+}
+.submitbox.neutral .sb-attach{background:#FFF6E3;color:#6B5326;border:1px solid #EBD9AC}
+.submitbox .sb-attach b{color:#fff}
+.submitbox.neutral .sb-attach b{color:#6B5326}
+.submitbox .sb-toast{
+  font-size:12.5px;color:#EAF0F6;margin-bottom:12px;min-height:0;
+}
+.submitbox.neutral .sb-toast{color:var(--muted)}
+.submitbox .sb-other{
+  margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.2);
+  font-size:13px;color:#CBD8E6;
+}
+.submitbox .sb-other b{color:#fff}
+/* neutral variant: recipient not yet identified as Misakikaku */
+.submitbox.neutral{
+  background:var(--paper);color:var(--sumi);border:1.5px solid var(--line);
+}
+.submitbox.neutral .sb-lead{color:var(--ink);font-size:14.5px;font-weight:700;margin-bottom:8px}
+.submitbox.neutral .sb-why{color:var(--muted);font-size:13px}
+
+footer.foot{
+  text-align:center;font-size:11.5px;color:var(--muted);
+  margin-top:30px;line-height:1.9;
+}
+
+/* =========================================================
+   INVOICE SHEET (A4 = 794 x 1123 @96dpi)
+   ========================================================= */
+#invoiceSheet{
+  width:794px;min-height:1123px;
+  /* 変数が何らかの理由で読めない環境でも、紙が白・文字が濃色になるよう
+     フォールバック値を必ず添える(黒い紙になる事故の最後の砦)。 */
+  background-color:var(--sheet-bg,#fff);color:var(--sheet-text,#1a1a1a);
+  /* OSのハイコントラスト設定などの「強制カラー」環境では、背景を黒・文字を白に
+     機械的に置き換えられ、請求書が真っ黒になることがある。以前は印刷時だけ
+     除外していたが、同じ事故は画面表示でもPNG保存でも起きるため常時適用する。 */
+  forced-color-adjust:none;
+  /* 紙の繊維のような質感。ごく薄い斜め線を重ねるだけで、写真素材なしで
+     「まっさらでない紙」の雰囲気を出す(参考にしたテンプレートの背景質感に近い考え方)。
+     なおPNG保存に使うhtml2canvasは repeating-linear-gradient に未対応で、
+     この質感は静かに無視される(エラーにはならない)。
+
+     透明部分に "transparent" を使わないのは --sheet-grain と同じ理由。
+     transparent の実体は rgba(0,0,0,0)=「透明な黒」で、透明度だけが
+     失われる環境では黒い縞になって紙を覆ってしまう。中身を白にしておけば、
+     同じ事故が起きても紙色に紛れて実害が出ない。
+     印刷・PDFではこの背景自体を切っている(下の@media print参照)ので、
+     ここで守っているのは画面表示とPNG保存の2つ。 */
+  background-image:
+    repeating-linear-gradient(115deg, var(--sheet-grain) 0px, var(--sheet-grain) 1px, rgba(255,255,255,0) 1px, rgba(255,255,255,0) 3px),
+    repeating-linear-gradient(25deg, var(--sheet-grain) 0px, var(--sheet-grain) 1px, rgba(255,255,255,0) 1px, rgba(255,255,255,0) 4px);
+  padding:56px 60px;
+  font-family:var(--font-body);
+  font-size:13px;line-height:1.6;
+  position:relative;z-index:0;
+}
+#invoiceSheet *{forced-color-adjust:none}
+/* ---------- 印刷デザインテーマ ----------
+   #invoiceSheet[data-theme="◯◯"] というスコープだけで色やフォントを上書きする。
+   html/bodyには一切さわらないので、入力フォームなど画面側の見た目には影響しない
+   (プレビューは#invoiceSheetそのものを表示しているので、選んだ見た目がそのまま
+   プレビュー・印刷・PDF・PNG保存すべてに反映される)。
+   既定(data-theme無し/"original")はこれまでどおりの見た目。 */
+#invoiceSheet::before,#invoiceSheet::after{content:"";position:absolute;pointer-events:none}
+
+/* ---- 色テーマ3つの共通の考え方 ----
+   飾りの形と色みは残す。ただし次の3つは使わない。
+   ・グラデーション(色がなだらかに変わる塗り)……素材テンプレートのように見えるため。
+     斜め帯や上下の帯は、色の切り替え位置をそろえた「単色の縞」で描く。
+   ・淡い色の文字……備考や宛先住所が読めなくなるため。文字は濃い色にする。
+   ・"transparent"……PDFで黒に化けることがあるため(--sheet-grain の説明を参照)。
+   飾りは、テーマの名前から連想できるものを1テーマにつき2か所
+   (紙の外周と「ご請求金額」の欄)に入れる。 */
+/* --muted は「罫線の色」だが、宛先住所と備考の文字色にも使われている。
+   罫線に合わせて淡くすると文字まで薄くなるので、文字色は罫線から切り離す。 */
+#invoiceSheet[data-theme="komorebi"] .inv-to .to-addr,
+#invoiceSheet[data-theme="komorebi"] .inv-notes,
+#invoiceSheet[data-theme="butai"] .inv-to .to-addr,
+#invoiceSheet[data-theme="butai"] .inv-notes,
+#invoiceSheet[data-theme="donchou"] .inv-to .to-addr,
+#invoiceSheet[data-theme="donchou"] .inv-notes{color:#555}
+/* タイトル・金額・表の見出しはテーマの濃い色(--sheet-line)にそろえる */
+#invoiceSheet[data-theme="komorebi"] .inv-title,
+#invoiceSheet[data-theme="komorebi"] .inv-amountbox .val,
+#invoiceSheet[data-theme="komorebi"] table.inv-items th,
+#invoiceSheet[data-theme="komorebi"] table.inv-totals td.lbl,
+#invoiceSheet[data-theme="butai"] .inv-title,
+#invoiceSheet[data-theme="butai"] .inv-amountbox .val,
+#invoiceSheet[data-theme="butai"] table.inv-items th,
+#invoiceSheet[data-theme="butai"] table.inv-totals td.lbl,
+#invoiceSheet[data-theme="donchou"] .inv-title,
+#invoiceSheet[data-theme="donchou"] .inv-amountbox .val,
+#invoiceSheet[data-theme="donchou"] table.inv-items th,
+#invoiceSheet[data-theme="donchou"] table.inv-totals td.lbl{color:var(--sheet-line)}
+/* 紙の外周の飾りは本文より後ろに置く(z-index:-1)。品目が多くて表が飾りの位置まで
+   届いたときに、飾りが文字の上にかぶらないようにするため。あわせて品目と合計の
+   セルに紙色の下地を敷き、セルの後ろを通る飾りが文字の後ろに透けないようにする。 */
+#invoiceSheet[data-theme="komorebi"]::before,#invoiceSheet[data-theme="komorebi"]::after,
+#invoiceSheet[data-theme="butai"]::before,#invoiceSheet[data-theme="butai"]::after,
+#invoiceSheet[data-theme="donchou"]::before,#invoiceSheet[data-theme="donchou"]::after{z-index:-1}
+#invoiceSheet[data-theme="komorebi"] table.inv-items td,
+#invoiceSheet[data-theme="komorebi"] table.inv-totals td.val,
+#invoiceSheet[data-theme="butai"] table.inv-items td,
+#invoiceSheet[data-theme="butai"] table.inv-totals td.val,
+#invoiceSheet[data-theme="donchou"] table.inv-items td,
+#invoiceSheet[data-theme="donchou"] table.inv-totals td.val{background-color:var(--sheet-bg,#fff)}
+
+/* ---- 01 木漏れ日の縁:淡い緑の紙を、太い線+細い線の枠(子持ち罫)で縁取る ----
+   子持ち罫は、印刷物で昔から使われる「太細2本組」の枠。CSS任せの二重線
+   (border-style:double)より線の強弱がはっきりし、額縁らしく見える。
+   ::before が紙色の下地+太い線、::after が内側の細い線。
+   枠をシート自身の border にしないのは、印刷時にシートが紙より7mm短く、
+   border だと下の線が紙の途中に来てしまうため(印刷時の指定は @media print 参照)。 */
+#invoiceSheet[data-theme="komorebi"]{
+  --sheet-bg:#F5F8F1;--sheet-text:#1a1a1a;--sheet-line:#3E6B4F;
+  --sheet-muted-bg:#E3EFE0;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#9DB5A6;            /* 表と振込先の罫線 */
+  --ink-soft:#3E6B4F;--line:#CFE0D3;
+}
+#invoiceSheet[data-theme="komorebi"]::before{
+  top:0;left:0;right:0;bottom:0;
+  border:5px solid #3E6B4F;background-color:#F5F8F1;
+}
+#invoiceSheet[data-theme="komorebi"]::after{
+  top:11px;left:11px;right:11px;bottom:11px;
+  border:1px solid #3E6B4F;
+}
+/* 「ご請求金額」の欄にも同じ太細の枠 */
+#invoiceSheet[data-theme="komorebi"] .inv-amountbox{
+  position:relative;border:3px solid #3E6B4F;padding:13px 25px;
+}
+#invoiceSheet[data-theme="komorebi"] .inv-amountbox::before{
+  content:"";position:absolute;pointer-events:none;
+  top:3px;left:3px;right:3px;bottom:3px;border:1px solid #3E6B4F;
+}
+
+/* ---- 02 舞台裏の帯:左上と右下の角に、太い藍+細い明るい藍の斜め帯を2本組で ----
+   帯は回転ではなく、色の切り替え位置(ハードストップ)で描く。角のマス(140x140)の
+   中だけに収まり、宛名にはかからない。色は段階的に変えず、単色2本の縞にする。
+   色停止は「1つの停止に1つの位置」という古い書き方で揃えている。PNG保存に使う
+   html2canvas が「#000 30% 39%」のような二重指定を読み落とす可能性があるため。
+   帯のない部分は "transparent"(中身は黒)ではなく rgba(255,255,255,0)(中身は白)。
+   PDF化で透明度が失われても、紙色に紛れて実害が出ない。 */
+#invoiceSheet[data-theme="butai"]{
+  --sheet-line:#1B2A4A;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#E6ECF5;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#A8B8CE;            /* 表と振込先の罫線 */
+  --ink-soft:#1B2A4A;--line:#C9D4E4;
+}
+#invoiceSheet[data-theme="butai"]::before,
+#invoiceSheet[data-theme="butai"]::after{
+  width:140px;height:140px;
+  background:linear-gradient(135deg,
+    rgba(255,255,255,0) 0%,
+    rgba(255,255,255,0) 28%,
+    #1B2A4A 28%,
+    #1B2A4A 41%,
+    rgba(255,255,255,0) 41%,
+    rgba(255,255,255,0) 44%,
+    #2F4C82 44%,
+    #2F4C82 48%,
+    rgba(255,255,255,0) 48%,
+    rgba(255,255,255,0) 100%);
+}
+#invoiceSheet[data-theme="butai"]::before{top:0;left:0}
+/* 右下は180度回して、左上と対になる向きにする */
+#invoiceSheet[data-theme="butai"]::after{bottom:0;right:0;transform:rotate(180deg)}
+/* 「ご請求金額」の見出しを藍の帯にする */
+#invoiceSheet[data-theme="butai"] .inv-amountbox{padding:0;gap:0;align-items:stretch}
+#invoiceSheet[data-theme="butai"] .inv-amountbox .lbl{
+  background-color:#1B2A4A;color:#fff;
+  padding:12px 18px;display:flex;align-items:center;
+}
+#invoiceSheet[data-theme="butai"] .inv-amountbox .val{padding:8px 22px;align-self:center}
+
+/* ---- 03 緞帳ゴールドライン:紙の上と下に、臙脂の帯+金の細い線を対で入れる ----
+   舞台の緞帳(上)と舞台の框(下)に見立てて、紙の上下を締める。
+   帯(14px)・すき間(4px)・金線(2px)を1つの縞として描く。すき間は紙色(白)で
+   塗るので、透明色を一切使わない。タイトルは56pxの余白の後に来るため、
+   合計20pxの飾りはその手前に収まり、本文とは重ならない。 */
+#invoiceSheet[data-theme="donchou"]{
+  --sheet-line:#7A1F2B;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#F7ECD3;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#C4A874;            /* 表と振込先の罫線(金寄り) */
+  --ink-soft:#7A1F2B;--line:#E3D3AE;
+}
+#invoiceSheet[data-theme="donchou"]::before,
+#invoiceSheet[data-theme="donchou"]::after{
+  left:0;right:0;height:20px;
+  background:linear-gradient(180deg,
+    #7A1F2B 0px,
+    #7A1F2B 14px,
+    #FFFFFF 14px,
+    #FFFFFF 18px,
+    #B8923A 18px,
+    #B8923A 20px);
+}
+#invoiceSheet[data-theme="donchou"]::before{top:0}
+/* 下は180度回して、金線が内側・帯が紙の端に来るようにする */
+#invoiceSheet[data-theme="donchou"]::after{bottom:0;transform:rotate(180deg)}
+/* 「ご請求金額」の欄は、臙脂の枠の内側に金の細い枠 */
+#invoiceSheet[data-theme="donchou"] .inv-amountbox{
+  position:relative;border:2px solid #7A1F2B;background-color:#FBF3E4;padding:14px 26px;
+}
+#invoiceSheet[data-theme="donchou"] .inv-amountbox::before{
+  content:"";position:absolute;pointer-events:none;
+  top:3px;left:3px;right:3px;bottom:3px;border:1px solid #B8923A;
+}
+
+/* ---- 追加テーマ(半券ノッチ・楽屋のれん・五線譜・帯封)の共通の指定 ----
+   色は、ほかのテーマとかぶらない1色ずつ(茶・柿・空色・桃)。
+   上の3テーマと同じく "transparent" は使わず、帯や線は単色の縞で描く。
+   次の3つも上の3テーマと同じ理由でそろえる。
+   ・宛先住所と備考の文字色は、罫線の色(--muted)から切り離す。
+   ・紙の外周の飾りは本文より後ろに置く(z-index:-1)。
+   ・品目と合計のセルに紙色の下地を敷く。 */
+#invoiceSheet[data-theme="hanken"] .inv-to .to-addr,
+#invoiceSheet[data-theme="hanken"] .inv-notes,
+#invoiceSheet[data-theme="noren"] .inv-to .to-addr,
+#invoiceSheet[data-theme="noren"] .inv-notes,
+#invoiceSheet[data-theme="gosenfu"] .inv-to .to-addr,
+#invoiceSheet[data-theme="gosenfu"] .inv-notes,
+#invoiceSheet[data-theme="obifu"] .inv-to .to-addr,
+#invoiceSheet[data-theme="obifu"] .inv-notes{color:#555}
+/* タイトルと表の見出しはテーマの色。金額の数字の色はテーマごとに決める */
+#invoiceSheet[data-theme="hanken"] .inv-title,
+#invoiceSheet[data-theme="hanken"] table.inv-items th,
+#invoiceSheet[data-theme="hanken"] table.inv-totals td.lbl,
+#invoiceSheet[data-theme="noren"] .inv-title,
+#invoiceSheet[data-theme="noren"] table.inv-items th,
+#invoiceSheet[data-theme="noren"] table.inv-totals td.lbl,
+#invoiceSheet[data-theme="gosenfu"] .inv-title,
+#invoiceSheet[data-theme="gosenfu"] table.inv-items th,
+#invoiceSheet[data-theme="gosenfu"] table.inv-totals td.lbl,
+#invoiceSheet[data-theme="obifu"] .inv-title,
+#invoiceSheet[data-theme="obifu"] table.inv-items th,
+#invoiceSheet[data-theme="obifu"] table.inv-totals td.lbl{color:var(--sheet-line)}
+#invoiceSheet[data-theme="hanken"]::before,#invoiceSheet[data-theme="hanken"]::after,
+#invoiceSheet[data-theme="noren"]::before,#invoiceSheet[data-theme="noren"]::after,
+#invoiceSheet[data-theme="gosenfu"]::before,#invoiceSheet[data-theme="gosenfu"]::after,
+#invoiceSheet[data-theme="obifu"]::before,#invoiceSheet[data-theme="obifu"]::after{z-index:-1}
+#invoiceSheet[data-theme="hanken"] table.inv-items td,
+#invoiceSheet[data-theme="hanken"] table.inv-totals td.val,
+#invoiceSheet[data-theme="noren"] table.inv-items td,
+#invoiceSheet[data-theme="noren"] table.inv-totals td.val,
+#invoiceSheet[data-theme="gosenfu"] table.inv-items td,
+#invoiceSheet[data-theme="gosenfu"] table.inv-totals td.val,
+#invoiceSheet[data-theme="obifu"] table.inv-items td,
+#invoiceSheet[data-theme="obifu"] table.inv-totals td.val{background-color:var(--sheet-bg,#fff)}
+
+/* ---- 半券ノッチ:紙の右端を、もぎりの「半券」に見立てる(茶) ----
+   ::after が右端の茶の帯、::before が切り取り線(点線)。帯と点線は紙の上から下まで
+   通すので、印刷時だけページ基準に切り替える(@media print 参照)。
+   帯の文字は、別の要素(.inv-stub。下の説明を参照)。 */
+#invoiceSheet[data-theme="hanken"]{
+  --sheet-line:#5A3A22;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#F1EAE2;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#C9BBAA;            /* 表と振込先の罫線 */
+  --ink-soft:#5A3A22;--line:#C9BBAA;
+}
+#invoiceSheet[data-theme="hanken"]::after{
+  top:0;bottom:0;right:0;width:46px;background-color:#5A3A22;
+}
+/* 帯の中の、横向きの「Invoice」(上から下へ読む向き)。帯の飾り(::after)とは別の、
+   実際の要素。このテーマのときだけ、JSの renderSheet() が出す。
+   縦書きの指定(writing-mode)ではなく、回転(transform)で横向きにしている
+   (PNG保存の html2canvas が縦書きを正しく描けないおそれがあるため)。
+   right:23px は帯(幅46px)の中央。自分の幅の半分だけ右へずらして帯の中央に
+   中心を合わせ、その場で90度回す。padding-left は、字間(letter-spacing)が
+   最後の文字の後ろにも付くぶんを、反対側に足して中央をそろえるため。 */
+#invoiceSheet[data-theme="hanken"] .inv-stub{
+  position:absolute;top:50%;right:23px;
+  transform:translate(50%,-50%) rotate(90deg);
+  white-space:nowrap;pointer-events:none;
+  color:#fff;font-family:var(--font-title);font-size:16px;font-weight:600;
+  letter-spacing:.4em;padding-left:.4em;line-height:1;
+}
+/* タイトルは、金額欄と同じ角丸の枠で囲み、左に寄せる(切符の券面の見立て) */
+#invoiceSheet[data-theme="hanken"] .inv-title{
+  width:fit-content;text-align:left;text-indent:0;
+  font-size:28px;letter-spacing:.3em;line-height:1.3;
+  border:2px solid #5A3A22;border-radius:8px;padding:6px 14px 6px 24px;
+}
+#invoiceSheet[data-theme="hanken"]::before{top:0;bottom:0;right:50px;border-left:2px dashed #5A3A22}
+/* 切り取り線の上端と下端に、半円の切り欠き。シートの ::before/::after は帯と点線で
+   使い切っているので、タイトルの ::before/::after を借りて、シート基準で置く
+   (タイトル自身は position を持たないので、基準はシートになる)。 */
+#invoiceSheet[data-theme="hanken"] .inv-title::before,
+#invoiceSheet[data-theme="hanken"] .inv-title::after{
+  content:"";position:absolute;pointer-events:none;
+  right:37px;width:28px;height:14px;
+  background-color:#fff;border:1.5px solid #5A3A22;
+}
+#invoiceSheet[data-theme="hanken"] .inv-title::before{top:0;border-top:none;border-radius:0 0 14px 14px}
+#invoiceSheet[data-theme="hanken"] .inv-title::after{bottom:0;border-bottom:none;border-radius:14px 14px 0 0}
+/* 「ご請求金額」の欄は、角を丸めた枠を点線で仕切って、切符の形にする */
+#invoiceSheet[data-theme="hanken"] .inv-amountbox{border-radius:8px;padding:0;gap:0;align-items:stretch}
+#invoiceSheet[data-theme="hanken"] .inv-amountbox .lbl{
+  padding:13px 18px;border-right:2px dashed #5A3A22;
+  display:flex;align-items:center;color:#5A3A22;
+}
+#invoiceSheet[data-theme="hanken"] .inv-amountbox .val{padding:8px 22px;align-self:center;color:#5A3A22}
+
+/* ---- 楽屋のれん:紙の上端に、切れ目の入った短いのれんを掛ける(柿) ----
+   のれんは5枚の布に見立て、4本の切れ目(白い細い縞)で区切る。
+   切れ目は紙色(白)で塗るので、透明色を使わない。発行日などの欄は上から36pxの
+   位置に始まるので、高さ30pxののれんとは重ならない。 */
+#invoiceSheet[data-theme="noren"]{
+  --sheet-line:#C4601F;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#FCEFE3;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#E0C4AB;            /* 表と振込先の罫線 */
+  --ink-soft:#C4601F;--line:#E0C4AB;
+}
+#invoiceSheet[data-theme="noren"]::before{
+  top:0;left:0;right:0;height:30px;
+  background:linear-gradient(90deg,
+    #C4601F 0%,
+    #C4601F 19.75%,
+    #FFFFFF 19.75%,
+    #FFFFFF 20.25%,
+    #C4601F 20.25%,
+    #C4601F 39.75%,
+    #FFFFFF 39.75%,
+    #FFFFFF 40.25%,
+    #C4601F 40.25%,
+    #C4601F 59.75%,
+    #FFFFFF 59.75%,
+    #FFFFFF 60.25%,
+    #C4601F 60.25%,
+    #C4601F 79.75%,
+    #FFFFFF 79.75%,
+    #FFFFFF 80.25%,
+    #C4601F 80.25%,
+    #C4601F 100%);
+}
+/* 「ご請求金額」の欄は、上の線だけ太くして「吊るした」形にする */
+#invoiceSheet[data-theme="noren"] .inv-amountbox{
+  border:1.5px solid #C4601F;border-top:9px solid #C4601F;padding:10px 22px;
+}
+
+/* ---- 五線譜:紙の上と下に、五本の細い線を引く(空色) ----
+   線(1.5px)とすき間(4.5px)を、1つの縞として描く。すき間は紙色(白)で塗る。
+   下の五線は紙の下端に寄せるので、印刷時だけページ基準に切り替える
+   (@media print 参照)。 */
+#invoiceSheet[data-theme="gosenfu"]{
+  --sheet-line:#2A7DAA;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#E6F2F8;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#AFCDDD;            /* 表と振込先の罫線 */
+  --ink-soft:#2A7DAA;--line:#AFCDDD;
+}
+#invoiceSheet[data-theme="gosenfu"]::before,
+#invoiceSheet[data-theme="gosenfu"]::after{
+  left:0;right:0;height:25.5px;
+  background:linear-gradient(180deg,
+    #2A7DAA 0px,
+    #2A7DAA 1.5px,
+    #FFFFFF 1.5px,
+    #FFFFFF 6px,
+    #2A7DAA 6px,
+    #2A7DAA 7.5px,
+    #FFFFFF 7.5px,
+    #FFFFFF 12px,
+    #2A7DAA 12px,
+    #2A7DAA 13.5px,
+    #FFFFFF 13.5px,
+    #FFFFFF 18px,
+    #2A7DAA 18px,
+    #2A7DAA 19.5px,
+    #FFFFFF 19.5px,
+    #FFFFFF 24px,
+    #2A7DAA 24px,
+    #2A7DAA 25.5px);
+}
+#invoiceSheet[data-theme="gosenfu"]::before{top:6px}
+#invoiceSheet[data-theme="gosenfu"]::after{bottom:6px}
+#invoiceSheet[data-theme="gosenfu"] .inv-title{border-bottom-width:1px}
+/* 「ご請求金額」の欄の右端は、楽譜の終わりの線(細い線+太い線)にする */
+#invoiceSheet[data-theme="gosenfu"] .inv-amountbox{
+  position:relative;border:1px solid #2A7DAA;border-right:7px solid #2A7DAA;
+  padding:10px 30px 10px 22px;
+}
+#invoiceSheet[data-theme="gosenfu"] .inv-amountbox::after{
+  content:"";position:absolute;pointer-events:none;
+  top:0;bottom:0;right:5px;border-left:2px solid #2A7DAA;
+}
+
+/* ---- 帯封:「ご請求金額」の行を、紙の端から端までの色帯にする(桃) ----
+   帯は、シートの左右の余白(60px)と同じだけ外へ広げて、紙の端に届かせる。
+   紙の上端にも同じ色の細い帯を入れる。 */
+#invoiceSheet[data-theme="obifu"]{
+  --sheet-line:#C2436B;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#FCEAF0;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#E3BFCB;            /* 表と振込先の罫線 */
+  --ink-soft:#C2436B;--line:#E3BFCB;
+}
+#invoiceSheet[data-theme="obifu"]::before{top:0;left:0;right:0;height:7px;background-color:#C2436B}
+#invoiceSheet[data-theme="obifu"] .inv-amountbox{
+  margin:0 -60px 20px;width:auto;min-width:0;
+  padding:16px 60px;border:none;gap:26px;
+  background-color:#C2436B;color:#fff;
+}
+#invoiceSheet[data-theme="obifu"] .inv-amountbox .val{color:#fff;margin-left:0}
+
+/* ---- 透かしと落款:紙の下に「請求書」の透かし、お名前の横に角印(藤紫) ----
+   文字と枠は墨のままにして、藤紫はタイトルの下線・角印・透かしにだけ使う。
+   透かしは本文より後ろに置く(z-index:-1)。品目が多いと、合計欄・振込先・備考が
+   透かしの位置まで下りてくる。ほかのテーマと同じく、品目と合計のセルには紙色の
+   下地を敷き、金額の数字の後ろには透かしを通さない(透かしは表の所だけ隠れる)。
+   振込先・備考・ひとことは下地がないので、淡い透かしの上に文字が乗る。
+   透かしは紙の下端からの位置で置くので、印刷時だけページ基準に切り替える
+   (@media print 参照)。
+   角印は、差出人が入力した1文字を入れた実際の要素(.inv-seal)。このテーマを
+   選び、文字が入力されているときだけ、JSの renderSheet() が出す。
+   角印があるとき、お名前の右に余白(padding-right)を取り、下にも少し間を空ける。
+   長いお名前や住所の文字が、角印の下に隠れないようにするため
+   (overflow-wrap は、空白のない長い英字の名前でも折り返すための指定)。 */
+#invoiceSheet[data-theme="sukashi"] .inv-to .to-addr,
+#invoiceSheet[data-theme="sukashi"] .inv-notes{color:#555}
+#invoiceSheet[data-theme="sukashi"] table.inv-items td,
+#invoiceSheet[data-theme="sukashi"] table.inv-totals td.val{background-color:var(--sheet-bg,#fff)}
+#invoiceSheet[data-theme="sukashi"]{
+  --sheet-line:#1a1a1a;--sheet-text:#1a1a1a;
+  --sheet-muted-bg:#F2EEF8;   /* 見出し行・合計欄ラベルの下地 */
+  --muted:#C7BEDA;            /* 表と振込先の罫線 */
+  --ink-soft:#3a3a3a;--line:#C7BEDA;
+}
+#invoiceSheet[data-theme="sukashi"] .inv-title{border-bottom-color:#6B4E9B}
+#invoiceSheet[data-theme="sukashi"]::before{
+  content:"請求書";z-index:-1;
+  bottom:64px;left:0;right:0;text-align:center;
+  font-family:var(--font-title);font-weight:700;font-size:150px;line-height:1;
+  letter-spacing:.28em;text-indent:.28em;color:#F4F0FA;
+}
+#invoiceSheet[data-theme="sukashi"] .from-name.has-seal{position:relative;padding-right:58px;margin-bottom:14px;overflow-wrap:anywhere}
+#invoiceSheet[data-theme="sukashi"] .inv-seal{
+  position:absolute;right:6px;top:-8px;width:46px;height:46px;border-radius:4px;
+  background-color:#6B4E9B;color:#fff;
+  font-family:var(--font-title);font-weight:700;font-size:28px;line-height:46px;text-align:center;
+  transform:rotate(-4deg);
+}
+/* 角印が2文字以上のとき(5文字まで)。印鑑と同じく、縦書きで右の列から読む並び。
+   縦書きの指定(writing-mode)は使わず、1文字ずつの要素を縦に積んだ「列」を、
+   右から左へ並べている(PNG保存の html2canvas が縦書きを正しく描けないおそれが
+   あるため。半券ノッチの帯の文字と同じ考え方)。
+   文字の大きさ(fs◯◯)と、3文字以上の列があるときの大きい角印(lg)は、
+   JSの sealHtml() が文字数に合わせて付ける。 */
+#invoiceSheet[data-theme="sukashi"] .inv-seal.multi{
+  display:flex;flex-direction:row-reverse;align-items:center;justify-content:center;gap:2px;line-height:1;
+}
+#invoiceSheet[data-theme="sukashi"] .inv-seal .col{display:flex;flex-direction:column;align-items:center}
+#invoiceSheet[data-theme="sukashi"] .inv-seal i{display:block;font-style:normal;line-height:1.06}
+#invoiceSheet[data-theme="sukashi"] .inv-seal.fs19{font-size:19px}
+#invoiceSheet[data-theme="sukashi"] .inv-seal.fs18{font-size:18px}
+#invoiceSheet[data-theme="sukashi"] .inv-seal.fs15{font-size:15px}
+#invoiceSheet[data-theme="sukashi"] .inv-seal.fs12{font-size:12px}
+#invoiceSheet[data-theme="sukashi"] .inv-seal.lg{width:54px;height:54px;top:-12px}
+#invoiceSheet[data-theme="sukashi"] .from-name.has-seal.seal-lg{padding-right:66px;margin-bottom:18px}
+
+/* ---- 題字「請求書」のアレンジ(テーマごと) ----
+   変えるのは題字だけ。紙の外周の飾り(枠・帯・線)と金額欄には手を入れない。
+   半券ノッチの題字(切符の枠)は、半券ノッチの指定の中にある。
+   舞台裏の帯は、左上の斜めの帯が題字の左側を通るので、左には寄せない(中央のまま)。
+   透かしと落款・オリジナルも中央のまま。 */
+/* 帯封:大きく左詰め。金額の帯の文字と左端がそろう */
+#invoiceSheet[data-theme="obifu"] .inv-title{
+  text-align:left;text-indent:0;font-size:42px;letter-spacing:.2em;line-height:1.3;
+}
+/* 五線譜:左詰め+小さな英字。英字は、楽譜に添える表記の見立て */
+#invoiceSheet[data-theme="gosenfu"] .inv-title{
+  text-align:left;text-indent:0;font-size:36px;letter-spacing:.2em;line-height:1.25;
+}
+#invoiceSheet[data-theme="gosenfu"] .inv-title::after{
+  content:"INVOICE";display:block;
+  font-family:var(--font-body);font-size:11px;font-weight:700;letter-spacing:.5em;line-height:1.4;
+}
+/* 楽屋のれん:題字を柿の札(白抜き)にして、下線の上に乗せる。
+   札は実際の要素(.inv-title-tag)。このテーマのときだけ、JSの renderSheet() が
+   題字の文字を札の要素で包む。 */
+#invoiceSheet[data-theme="noren"] .inv-title{text-align:left;text-indent:0;padding-bottom:0;line-height:1}
+#invoiceSheet[data-theme="noren"] .inv-title-tag{
+  display:inline-block;background-color:#C4601F;color:#fff;
+  font-size:27px;letter-spacing:.3em;padding:11px 16px 11px 24px;
+}
+/* 木漏れ日の縁:下線を、紙の枠と同じ「太い線+細い線」にする。位置は中央のまま。
+   ::after が太い線、タイトル自身の下線が細い線。 */
+#invoiceSheet[data-theme="komorebi"] .inv-title{border-bottom:1px solid #3E6B4F;padding-bottom:3px}
+#invoiceSheet[data-theme="komorebi"] .inv-title::after{
+  content:"";display:block;height:3px;background-color:#3E6B4F;margin-top:8px;
+}
+/* 緞帳ゴールドライン:左に臙脂の縦棒+金の細い線(上下の帯と同じ組み合わせ)。
+   縦棒はタイトルの左の border、金の線は ::before。下線はなくす。 */
+#invoiceSheet[data-theme="donchou"] .inv-title{
+  position:relative;text-align:left;text-indent:0;
+  font-size:36px;letter-spacing:.2em;line-height:1.2;
+  border-bottom:none;border-left:12px solid #7A1F2B;padding:2px 0 2px 24px;
+}
+#invoiceSheet[data-theme="donchou"] .inv-title::before{
+  content:"";position:absolute;pointer-events:none;
+  left:4px;top:0;bottom:0;border-left:2px solid #B8923A;
+}
+#invoiceSheet .inv-title{
+  font-family:var(--font-title);
+  font-size:30px;letter-spacing:.55em;text-indent:.55em;
+  text-align:center;font-weight:600;
+  border-bottom:2.5px solid var(--sheet-line);
+  padding-bottom:8px;margin-bottom:22px;
+}
+#invoiceSheet .inv-meta{
+  /* 発行日・請求書番号・支払期限の3行になっても、タイトル下線と重ならない位置。 */
+  position:absolute;top:36px;right:60px;
+  font-size:12px;text-align:right;line-height:1.8;
+}
+#invoiceSheet .inv-cols{display:flex;justify-content:space-between;gap:30px;margin-bottom:20px;align-items:flex-start}
+#invoiceSheet .inv-to{width:340px;flex-shrink:0}
+#invoiceSheet .inv-to .to-name{
+  font-size:19px;font-weight:700;
+  border-bottom:1.5px solid var(--sheet-line);
+  padding-bottom:5px;margin-bottom:8px;
+  word-break:break-word;
+}
+#invoiceSheet .inv-to .to-addr{font-size:12px;color:var(--muted);white-space:pre-line}
+#invoiceSheet .inv-from{width:275px;font-size:12px;line-height:1.8;margin-top:30px}
+#invoiceSheet .inv-from .from-name{font-size:15px;font-weight:700}
+#invoiceSheet .inv-subject{margin-bottom:5px;font-size:13px}
+#invoiceSheet .inv-greeting{font-size:12.5px;margin-bottom:13px}
+#invoiceSheet .inv-amountbox{
+  display:flex;align-items:baseline;gap:18px;
+  border:2px solid var(--sheet-line);
+  padding:10px 22px;margin-bottom:18px;
+  width:fit-content;min-width:340px;
+}
+#invoiceSheet .inv-amountbox .lbl{font-size:14px;font-weight:700;letter-spacing:.2em}
+#invoiceSheet .inv-amountbox .val{
+  font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;
+  margin-left:auto;
+}
+#invoiceSheet table.inv-items{width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:0}
+#invoiceSheet table.inv-items th{
+  background:var(--sheet-muted-bg);border:1px solid var(--muted);
+  font-size:11.5px;padding:6px 10px;font-weight:700;
+}
+#invoiceSheet table.inv-items td{
+  border:1px solid var(--muted);padding:6px 10px;font-size:12px;
+}
+#invoiceSheet table.inv-items td.r{text-align:right;font-variant-numeric:tabular-nums}
+#invoiceSheet table.inv-items td.c{text-align:center}
+#invoiceSheet table.inv-totals{
+  /* 品目表の「内容」50%＋「区分」11%に合わせ、左端を「区分」と「数量」の境界へ置く。 */
+  width:39%;table-layout:fixed;border-collapse:collapse;margin-left:auto;margin-top:-1px;
+}
+#invoiceSheet table.inv-totals td{
+  border:1px solid var(--muted);padding:5px 10px;font-size:12.5px;
+}
+#invoiceSheet table.inv-totals td.lbl{background:var(--sheet-muted-bg);font-weight:700;width:60%}
+#invoiceSheet table.inv-totals td.val{width:40%;text-align:right;font-variant-numeric:tabular-nums}
+#invoiceSheet table.inv-totals tr.grand td{font-weight:700;font-size:14px}
+#invoiceSheet .inv-bank{
+  margin-top:20px;border:1px solid var(--muted);
+  padding:12px 16px;font-size:12.5px;
+  /* 以前は width:fit-content;min-width:340px で「内容に応じて広がる箱」
+     だったが、今はグリッドの左列(61%)の中に置かれているので、その幅
+     ぴったりに固定する。銀行名や支店名がどれだけ長くても、この箱の
+     外(=右側の合計欄)へはみ出さない。
+     overflow-wrap:anywhere は、空白のない長い連続文字(英数字の店舗名や
+     長い口座番号など)でも、日本語と同じように強制的に折り返すための指定。
+     通常のCSSは英数字の「単語の途中」では折り返さないため、これが無いと
+     万一の長い文字列で箱からあふれる可能性が残っていた。 */
+  width:100%;min-width:0;overflow-wrap:anywhere;
+}
+#invoiceSheet .inv-summary-area{
+  /* 3列構成:左に振込先(45%)、中央に余白(16%)、右に合計欄(39%)。
+     間に余白を挟むことで振込先と合計欄が視覚的に分離され、整って見える。
+     右端の合計欄39%は、品目表の「数量+単価+金額」列(8+15+16=39%)と
+     一致するので、金額の列がまっすぐ下までそろう。 */
+  display:grid;grid-template-columns:45% 16% 39%;align-items:stretch;margin-top:-1px;
+}
+#invoiceSheet .inv-summary-area table.inv-totals{
+  grid-column:3;grid-row:1;width:100%;margin:0;
+}
+#invoiceSheet .inv-summary-area .inv-bank{
+  /* 上下の余白20px:合計欄の行が少ないとき(小計・源泉・差引の3行だけ、など)は、
+     振込先の箱のほうが合計欄より背が高くなり、箱が品目の表にくっついてしまう。
+     余白を持たせて、表との間を必ず空ける。合計欄が十分に高いときは、上下が同じ
+     余白なので、箱の位置(合計欄の高さの中央)は変わらない。 */
+  grid-column:1;grid-row:1;align-self:center;margin:20px 0;
+}
+#invoiceSheet .inv-bank .bank-title{font-weight:700;font-size:12px;margin-bottom:4px;letter-spacing:.1em}
+#invoiceSheet .inv-notes{margin-top:16px;font-size:12px;color:var(--muted);white-space:pre-line}
+#invoiceSheet .inv-notes .notes-title{font-weight:700;margin-bottom:2px}
+#invoiceSheet .inv-greetmsg{
+  margin-top:30px;padding-top:16px;
+  border-top:1px solid var(--line);
+  text-align:center;white-space:pre-line;
+  font-family:var(--font-title);font-size:15px;
+  color:var(--ink-soft);letter-spacing:.08em;line-height:1.9;
+}
+
+/* ---------- print ----------
+   注意:#printArea は .app の子孫なので、.app を display:none にすると
+   子孫でいくら display を指定しても表示されない(印刷が白紙になる)。
+   そこで「祖先の連鎖だけ残し、兄弟をすべて隠す」方式にしている。
+
+   もう1つ注意:@page{margin:0} を指定しても、実際のブラウザ(特にSafari/iOS、
+   Chromeのヘッダー・フッター表示時)は本当のゼロ余白では印刷しないことが多い。
+   紙の端ぴったりまで使う設計にしている以上、これは避けられないので、
+   Chromeの印刷ダイアログで「余白:なし」「ヘッダーとフッター:オフ」に
+   してもらう前提とする(提出はPDFのみで、実際の紙には印刷しないため
+   プリンタが物理的に印刷できない端の領域は考慮しなくてよい)。 */
+@media print{
+  /* 紙の端まで design を届かせるため @page 側の余白は持たせない。
+     紙端から本文までの余白は #invoiceSheet 自身の padding だけで作る
+     (画面プレビューとまったく同じ作り方にする)。
+     例外は紙1枚に収まらない請求書で、上下の余白だけは、各ページにくり返す
+     目印で作る(このブロックの末尾、data-long の指定を参照)。 */
+  @page{size:A4;margin:0}
+  html,body{background:#fff!important}
+  /* 紙の質感(repeating-linear-gradient)は印刷時には切る。
+     完全に透明なので見た目には何も失われないが、これは請求書の背景に
+     乗っている唯一の「特殊な描画」で、環境によってはこれが黒く潰れて
+     紙全体を覆う可能性が消せない。印刷・PDFでは確実さを優先する。
+     ※テーマの帯や枠線は ::before/::after や border で描いているため、
+       この指定では消えない。 */
+  #invoiceSheet{background-image:none!important}
+  /* Windowsのハイコントラストモードなど「強制カラー」環境では、OS側が
+     背景を黒・文字を白に置き換えてしまい、印刷結果が真っ黒になることがある。
+     請求書部分だけはOSの置き換え対象から外し、指定どおりの色で印刷する。 */
+  #invoiceSheet,#invoiceSheet *{forced-color-adjust:none!important}
+  /* 既定では多くのブラウザが「インク節約」のため背景色を印刷時に消してしまう。
+     見出し行や合計欄の背景色(グレー)もこれで消えるため、明示的に「そのまま印刷する」よう指定する。 */
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important}
+  /* .app 直下は、プレビューの置き場所(#previewDock)以外すべて非表示 */
+  .app > *{display:none!important}
+  .app > #previewDock{display:block!important}
+  /* 置き場所の直下は、紙面の入った .dock-body 以外すべて非表示(見出し・「全体を見る」) */
+  #previewDock > *{display:none!important}
+  #previewDock > .dock-body{display:block!important}
+  /* 目印は印刷しない */
+  .live-hl{display:none!important}
+  /* 祖先のレイアウト装飾をリセット。
+     画面では、置き場所を固定(position:fixed)したり、窓の中で紙面を動かしたり
+     (transform)している。どれも印刷では外す。祖先に固定や transform が残ると、
+     紙の下端の飾り(position:fixed)の基準が紙ではなくなり、位置がずれる。 */
+  html{scroll-padding-top:0!important}
+  body{padding:0!important;overflow:visible!important}
+  .app{max-width:none!important;width:auto!important;margin:0!important;padding:0!important}
+  #previewDock{position:static!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;
+               width:auto!important;height:auto!important;margin:0!important;padding:0!important;
+               background:none!important;border:none!important;overflow:visible!important}
+  .dock-body{overflow:visible!important;height:auto!important}
+  .preview-wrap{background:none!important;padding:0!important;
+                border-radius:0!important;overflow:visible!important;
+                width:auto!important;transform:none!important;transition:none!important}
+  .sheet-scaler{transform:none!important;width:auto!important;height:auto!important}
+  #printArea{position:static!important}
+  /* シートを「A4の紙そのもの」と同じ大きさにする。
+     画面プレビューの #invoiceSheet は 794x1123px = ちょうどA4(210x297mm)で
+     作られているので、印刷でも同じ寸法を指定すれば、プレビューで見た絵が
+     そのままPDFになる(padding も .inv-meta も画面の指定をそのまま使うため、
+     ここでは上書きしない)。
+
+     テーマの装飾はどれも ::before / ::after で描き、紙の外周を基準に置いている
+     (木漏れ日の縁 = 四辺の枠、舞台裏の帯 = 左上と右下の角、緞帳 = 上端と下端)。
+     シート自身の border は使わない。
+     シート＝紙になったことで、上・左・右はそのまま紙の端にそろう。
+     下端だけは、すぐ下の「最低高290mm」の都合で別の指定が要る(後述)。
+
+     ・幅   = 210mm(A4ちょうど)
+     ・最低高 = 290mm。A4の297mmから7mm引いてある。
+               @page margin:0 でも、実際のChromeは印刷時にごく僅かな余白を
+               強制することがあり、296.5mm(理論値ギリギリ)だとその余白分
+               はみ出して「ほぼ白紙の2枚目」ができてしまっていた。
+               7mmの余裕を持たせて、多少の強制余白があっても1枚に収める。
+               ただしシートが紙より7mm短くなるので、シートの下端を基準に
+               した装飾は、紙の底より7mm上で止まってしまう。下端に届く
+               必要のある装飾は、このブロックの末尾で印刷時だけページ基準に
+               切り替えている。
+               min-heightなので品目が多ければ自然に2枚目へ続く。 */
+  #invoiceSheet{width:210mm;max-width:210mm;min-height:290mm;height:auto;
+                margin:0;
+                /* 万一テーマ変数が読めない環境でも紙が白・文字が黒になるよう
+                   フォールバック値を添えておく(黒紙になる事故の最後の砦) */
+                background-color:var(--sheet-bg,#fff)!important;
+                color:var(--sheet-text,#1a1a1a)!important}
+  /* 紙の下端に届く必要のある飾りは、印刷時だけページ基準(fixed)にする。
+     対象:木漏れ日の縁の枠2本(と紙色の下地)、舞台裏の帯の右下の帯、緞帳の下の帯。
+     シート基準(absolute)のままだと、シートが紙より7mm短いぶん下が足りず、
+     枠は上下の余白が不ぞろいに、帯は紙の底から浮いて見える。木漏れ日の縁は
+     紙色も7mm分だけ白く残ってしまう。
+     fixed の要素はページ送りの計算に入らないので、白紙の2枚目の原因にならない。
+     ただし fixed の飾りは、2枚以上になると各ページの同じ位置にくり返し入る。
+     木漏れ日の縁の枠は、各ページを縁取る形になるのでそのまま使う。
+     舞台裏の右下の帯と緞帳の下の帯は、1枚目の下端まで来た備考などの文字と
+     重なるおそれがあるので、紙1枚に収まらない請求書(data-long。JSの
+     markLongSheet() が付ける)では出さない。 */
+  #invoiceSheet[data-theme="komorebi"]::before,
+  #invoiceSheet[data-theme="komorebi"]::after,
+  #invoiceSheet[data-theme="butai"]:not([data-long])::after,
+  #invoiceSheet[data-theme="donchou"]:not([data-long])::after{position:fixed}
+  #invoiceSheet[data-theme="butai"][data-long]::after,
+  #invoiceSheet[data-theme="donchou"][data-long]::after{display:none}
+  /* 追加テーマも同じ考え方。
+     半券ノッチ:右端の帯と帯の文字・切り取り線・上下の切り欠きは、木漏れ日の縁の枠と同じく
+     各ページを縁取る形になるので、何枚になってもページ基準で出す。
+     五線譜:下の五線は、緞帳の下の帯と同じ扱い(1枚のときだけページ基準で出す)。 */
+  #invoiceSheet[data-theme="hanken"]::before,
+  #invoiceSheet[data-theme="hanken"]::after,
+  #invoiceSheet[data-theme="hanken"] .inv-title::before,
+  #invoiceSheet[data-theme="hanken"] .inv-title::after,
+  #invoiceSheet[data-theme="hanken"] .inv-stub,
+  #invoiceSheet[data-theme="gosenfu"]:not([data-long])::after{position:fixed}
+  #invoiceSheet[data-theme="gosenfu"][data-long]::after{display:none}
+  /* 透かしと落款の透かしも、五線譜の下の五線と同じ扱い。ページ基準にすると各ページに
+     くり返し入り、品目で埋まったページでは文字の後ろに大きな字が透けてしまうので、
+     紙1枚に収まらない請求書では出さない。 */
+  #invoiceSheet[data-theme="sukashi"]:not([data-long])::before{position:fixed}
+  #invoiceSheet[data-theme="sukashi"][data-long]::before{display:none}
+
+  /* ---- 紙1枚に収まらない請求書(data-long)だけの指定 ----
+     ここから下は、data-long の付いた請求書にしか効かない。1枚に収まる請求書には
+     data-long が付かないので、今までと同じ印刷結果になる(判定の境目は
+     JSの markLongSheet() を参照)。
+
+     困りごと:紙の余白を0にして、余白はシートの padding で作っているので、
+     ページの切れ目には余白が入らない。2枚目は表や備考が紙の上端に張り付く。
+
+     余白の入れ方:シートを表組み(display:table)として扱い、先頭の目印
+     inv-pg-top を「表の見出し」、末尾の目印 inv-pg-bottom を「表の脚」にする。
+     ブラウザは表の見出しと脚を各ページにくり返すので、それが各ページの上下の
+     余白になる。break-inside:avoid は、くり返しを働かせるために必要
+     (Chrome は、途中で切れてよい見出しはくり返さない)。
+     上下の余白はどちらも56px(シートの padding と同じ)。1枚目の上余白も
+     この目印が作るので、シート自身の上下の padding は0にする
+     (左右の padding はそのまま)。目印どうしの間にある本文は、ブラウザが自動で
+     1つのセルにまとめる。品目表の見出し行のくり返しは、今までどおり働く。
+
+     紙の余白(@page の margin)は、ここでも0のまま変えない。
+     ページ番号(「1 / 2」など)は入れていない。一度は @page の下余白に出す方式で
+     作ったが、Chrome の印刷画面で「余白:なし」を選ぶと、ページ側が指定した
+     紙の余白が無視され、その中に出すページ番号も一緒に消えると分かった。
+     このツールは利用者に「余白:なし」を案内しているので、ほとんどの人には
+     出ないことになる。余白を0にしたままページ番号を出す方法は、CSSだけでは
+     見つからなかった(余白0のままページ番号の箱を紙の内側へずらす書き方も
+     試したが、表示されなかった)。印刷画面の設定に左右されない余白だけを入れる。 */
+  #invoiceSheet[data-long]{display:table;table-layout:fixed;padding-top:0;padding-bottom:0}
+  #invoiceSheet[data-long] > .inv-pg-top{display:table-header-group;break-inside:avoid}
+  #invoiceSheet[data-long] > .inv-pg-bottom{display:table-footer-group;break-inside:avoid}
+  #invoiceSheet[data-long] > .inv-pg-top::before,
+  #invoiceSheet[data-long] > .inv-pg-bottom::before{content:"";display:block;height:56px}
+  /* 品目表が2ページにまたがるときの体裁 */
+  #invoiceSheet table.inv-items tr{page-break-inside:avoid}
+  #invoiceSheet table.inv-totals{page-break-inside:avoid}
+  #invoiceSheet .inv-bank{page-break-inside:avoid}
+}
+#printArea{position:relative}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* 題名の横の印(「ミサキカク用」「一般用」)。どちらのページを開いているかを見分けるため */
+header.top h1 .edition{
+  display:inline-block;margin-left:10px;padding:2px 10px;border-radius:999px;vertical-align:middle;
+  font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.08em;
+  background:var(--ink);color:#fff;
+}
+/* ---------- 一般用だけの指定 ---------- */
+/* 消費税の扱いをまだ選んでいないときの案内 */
+.tax-need{
+  margin-top:8px;padding:10px 12px;border-radius:8px;font-size:13px;font-weight:700;
+  background:var(--shu-soft);color:var(--shu);border:1.5px solid var(--shu);
+}
+.tax-need[hidden]{display:none}
+.foot .foot-owner{display:block;margin-top:10px}
+/* 消費税の扱いを選ぶ前に、Ctrl+P などボタン以外の方法で印刷された場合の備え。
+   金額の入っていない請求書が紙や PDF になるのを防ぐ。請求書を出さず、案内だけを出す。
+   body.need-tax は、JSの updateAll() が付け外しする。 */
+@media print{
+  body.need-tax #invoiceSheet{display:none!important}
+  body.need-tax #printArea::before{
+    content:"「消費税の扱い」がまだ選ばれていません。画面に戻り、手順三で 税込・税抜・記載しない のどれかを選んでから、もう一度印刷してください。";
+    display:block;padding:40mm 20mm;font-size:16pt;line-height:1.8;color:#1a1a1a;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+<header class="top">
+  <div class="kicker">Invoice Guide for Performers</div>
+  <h1>らくらく請求書<span class="edition">一般用</span></h1>
+  <p class="lead">出演料の請求書を、解説つきで一歩ずつ作れるツールです。<br>入力すると、プレビューにすぐ反映されます。</p>
+  <p class="browser-note"><span>🌐</span><span><b>Chrome</b>で開いてお使いください。ほかのブラウザではPDFの保存やレイアウトが崩れることがあります。</span></p>
+</header>
+
+<div class="rail" id="rail">
+  <div class="stamp" data-step="1"><div class="circle">一</div><span>あなた</span></div>
+  <div class="dash"></div>
+  <div class="stamp" data-step="2"><div class="circle">二</div><span>宛先</span></div>
+  <div class="dash"></div>
+  <div class="stamp" data-step="3"><div class="circle">三</div><span>内容</span></div>
+  <div class="dash"></div>
+  <div class="stamp" data-step="4"><div class="circle">四</div><span>出力</span></div>
+  <div class="dash"></div>
+  <div class="stamp" data-step="5"><div class="circle">五</div><span>提出</span></div>
+</div>
+
+<details class="guide" style="background:#EEF2F7">
+  <summary style="color:var(--ink)">そもそも請求書ってなに?(最初に1分だけ)</summary>
+  <p style="color:var(--ink-soft)">請求書は「<b style="color:var(--ink)">この仕事をしたので、この金額を支払ってください</b>」と正式にお願いする書類です。フリーランスの出演者は、出演料を受け取るために主催者へ請求書を出すのが基本の流れです。</p>
+  <p style="color:var(--ink-soft)">難しく考えなくて大丈夫。<b style="color:var(--ink)">「誰が・誰に・何の代金を・いくら・どこに振り込んでほしいか」</b>が書いてあれば請求書として成立します。このツールはその5つを順番に埋めていくだけです。</p>
+</details>
+
+<!-- ================= STEP 1 ================= -->
+<section class="step" id="step1">
+  <div class="step-head"><div class="num">一</div><h2>あなたの情報(差出人)</h2></div>
+  <p class="step-desc">「誰からの請求か」を伝える部分です。<b>既定では端末に保存しません。</b><br><label class="checkline" style="display:inline-flex;margin-top:5px"><input type="checkbox" id="saveIssuerChk">この端末・このブラウザに発行者情報と口座情報を保存する</label> <button type="button" id="loadSavedBtn" hidden style="border:none;background:none;color:var(--ink-soft);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit">保存内容を読み込む</button> <button type="button" id="clearSavedBtn" hidden style="border:none;background:none;color:var(--shu);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit">保存内容を削除</button></p>
+
+  <div class="field">
+    <label for="fromName">お名前<span class="req">必須</span></label>
+    <input type="text" id="fromName" placeholder="例:岬 花子(芸名:美咲 はな)">
+    <div class="hint">振込先の口座名義と請求者名が一致していると経理処理がスムーズです。芸名で活動している方は「本名(芸名:◯◯)」の併記が安心です。</div>
+  </div>
+
+  <details class="guide">
+    <summary>芸名と本名、どっちで書く?</summary>
+    <p>支払う側は「口座名義」と「請求者」が同じ人か確認します。口座は本名のはずなので、<b>本名を書き、芸名をカッコで添える</b>のがいちばんトラブルがありません。</p>
+  </details>
+
+  <div class="field">
+    <label for="fromAddr">住所<span class="opt">推奨</span></label>
+    <input type="text" id="fromAddr" placeholder="例:〒150-0000 東京都渋谷区◯◯ 1-2-3">
+    <div class="hint">正式な書類として扱ってもらうために書くのが一般的です。</div>
+  </div>
+
+  <div class="grid2">
+    <div class="field">
+      <label for="fromTel">電話番号<span class="opt">任意</span></label>
+      <input type="text" id="fromTel" placeholder="例:090-0000-0000">
+    </div>
+    <div class="field">
+      <label for="fromMail">メールアドレス<span class="opt">任意</span></label>
+      <input type="text" id="fromMail" placeholder="例:hana@example.com">
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="fromInvoiceNo">インボイス登録番号<span class="opt">任意</span></label>
+    <input type="text" id="fromInvoiceNo" placeholder="例:T1234567890123">
+    <div class="hint">登録していない方は空欄のままでOKです。</div>
+  </div>
+
+  <details class="guide">
+    <summary>インボイス登録番号ってなに?書かないとダメ?</summary>
+    <p>税務署に「適格請求書発行事業者」として登録した人だけが持つ、<b>Tから始まる13桁の番号</b>です。</p>
+    <p>登録していない方は<b>空欄で問題ありません</b>。書かなくても請求書は有効ですし、出演料も請求できます。「登録番号を教えてください」と言われたときに初めて考えれば大丈夫です。</p>
+  </details>
+
+  <div class="field">
+    <label>振込先口座<span class="req">必須</span></label>
+    <div class="grid2">
+      <input type="text" id="bankName" aria-label="銀行名" placeholder="銀行名(例:◯◯銀行)">
+      <input type="text" id="bankBranch" aria-label="支店名" placeholder="支店名(例:渋谷支店)">
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <input type="text" id="bankType" aria-label="種別・口座番号" placeholder="種別・口座番号(例:普通 1234567)">
+      <input type="text" id="bankHolder" aria-label="口座名義カナ" placeholder="口座名義カナ(例:ミサキ ハナコ)">
+    </div>
+    <div class="hint">口座名義は通帳・アプリに表示される<b>カタカナ表記そのまま</b>を書きます。1文字違うと振込エラーになることがあります。</div>
+  </div>
+</section>
+
+<!-- ================= STEP 2 ================= -->
+<section class="step" id="step2">
+  <div class="step-head"><div class="num">二</div><h2>宛先(請求先)</h2></div>
+  <p class="step-desc">「誰に支払ってほしいか」を書きます。</p>
+
+  <div class="field">
+    <label for="toName">宛名<span class="req">必須</span></label>
+    <input type="text" id="toName" placeholder="例:株式会社◯◯ 御中">
+  </div>
+
+  <details class="guide">
+    <summary>「御中」と「様」の使い分け</summary>
+    <p><b>会社・団体宛て → 御中</b>(例:株式会社◯◯ 御中)</p>
+    <p><b>個人・担当者宛て → 様</b>(例:株式会社◯◯ 平野様)</p>
+    <p>迷ったら団体名+御中で問題ありません。両方つける(御中様)のはNGです。</p>
+  </details>
+
+  <div class="field">
+    <label for="toAddr">宛先住所<span class="opt">任意</span></label>
+    <textarea id="toAddr" rows="2" placeholder="相手の住所が分かる場合に記入(不明なら空欄でOK)"></textarea>
+  </div>
+</section>
+
+<!-- ================= STEP 3 ================= -->
+<section class="step" id="step3">
+  <div class="step-head"><div class="num">三</div><h2>請求内容と金額</h2></div>
+  <p class="step-desc">「何の代金をいくら請求するか」。このツールがぜんぶ計算します。</p>
+
+  <div class="field">
+    <label for="perfDate">出演日<span class="opt">推奨</span></label>
+    <input type="date" id="perfDate" autocomplete="off">
+    <div class="hint">ファイル名とメールの下書きに使います(空欄でも作成できます)。複数日にわたる出演の場合は<b>最終日</b>を入力してください。</div>
+  </div>
+
+  <div class="grid2" style="column-gap:28px">
+    <div class="field">
+      <label for="issueDate">発行日<span class="req">必須</span></label>
+      <div style="display:flex;gap:6px">
+        <input type="date" id="issueDate" autocomplete="off" style="flex:1">
+        <button type="button" id="todayBtn" class="preset-btn ghost" style="padding:9px 12px;font-size:12px;white-space:nowrap">今日</button>
+      </div>
+      <div class="hint">請求書を作った日でOKです。出演日と同じ日付になっていないか、念のため確認してください。</div>
+    </div>
+    <div class="field">
+      <label for="dueDate">お支払期限<span class="opt">推奨</span></label>
+      <div style="display:flex;gap:6px">
+        <input type="date" id="dueDate" autocomplete="off" style="flex:1">
+        <button type="button" id="dueAutoBtn" class="preset-btn ghost" style="padding:9px 12px;font-size:12px;white-space:nowrap">翌月末にする</button>
+      </div>
+      <div class="hint"><b>相手先と決めた期限</b>を入れてください。決めていなければ、空欄のままでかまいません(請求書に期限の行は出ません)。</div>
+    </div>
+  </div>
+
+  <details class="guide">
+    <summary>支払期限、どう決めればいい?</summary>
+    <p>支払期限は、<b>相手先(主催者)との取り決め</b>で決まります。出演の依頼を受けたときの連絡や契約書に書かれていることが多いので、まずそこを確かめてください。</p>
+    <p>分からないときは、相手先に「お支払いはいつごろになりますか?」と聞いてかまいません。決まっていないまま出す場合は、<b>空欄</b>にしておけば、請求書に期限は載りません。</p>
+    <p>「翌月末にする」を押すと、<b>出演日(未入力なら発行日)の翌月末</b>が入ります。その日が銀行の休業日(土曜・日曜・祝日・12/31〜1/3)なら、次の銀行営業日になります。よくある期限のひとつですが、相手先との取り決めがあれば、そちらを優先してください。</p>
+  </details>
+
+  <div class="grid2">
+    <div class="field">
+      <label for="invNo">請求書番号<span class="opt">任意</span></label>
+      <input type="text" id="invNo" placeholder="例:20260717-01">
+      <div class="hint">自分の管理用の通し番号です。「日付+連番」が簡単でおすすめ。</div>
+    </div>
+    <div class="field">
+      <label for="subject">件名<span class="opt">任意</span></label>
+      <input type="text" id="subject" placeholder="例:7月公演 出演料の件">
+    </div>
+  </div>
+
+  <div class="field">
+    <label>品目(請求する内容)<span class="req">必須</span></label>
+    <div id="itemRows"></div>
+    <button type="button" class="add-row" id="addRowBtn">＋ 行を追加する</button>
+    <div class="hint">内容は「出演料(◯月◯日 公演名)」のように、いつ・何の仕事か分かるように書くのがコツです。<br><b>単価には、相手先と決めた報酬の金額を入力してください。</b>その金額が税込か税抜かは、下の「消費税の扱い」で選びます。</div>
+  </div>
+
+  <details class="guide">
+    <summary>立替精算の書き方</summary>
+    <p><b>立替精算</b>:公演のために自腹で払った実費(交通費・小道具代・衣装材料代など)を返してもらう場合は、区分を「立替精算」にして、<b>レシートどおりの税込金額</b>をそのまま入力してください。このツールでは、立替精算の金額には消費税を上乗せせず、源泉徴収の計算にも含めません。</p>
+    <p><b>ご注意</b>:相手先によっては、交通費などの実費も報酬の一部とみて、<b>源泉徴収の対象に含めて計算する</b>ことがあります(源泉徴収に含めなくてよいのは、相手先が交通機関やホテルなどへ直接支払った場合、とされています。国税庁タックスアンサー No.2792)。相手先の計算と金額が合わないときは、相手先に確認してください。</p>
+    <p>実費を請求できるかどうか、レシート・領収証をどう出すかも、<b>相手先との取り決めしだい</b>です。出す前に相手先に確認してください。</p>
+  </details>
+
+  <div class="field">
+    <label>消費税の扱い<span class="req">必須</span></label>
+    <div class="pills">
+      <label><input type="radio" name="taxMode" value="incl">税込(入力した金額に10%を含む)</label>
+      <label><input type="radio" name="taxMode" value="excl">税抜(入力した金額に10%を加える)</label>
+      <label><input type="radio" name="taxMode" value="none">記載しない</label>
+    </div>
+    <div class="tax-need" id="taxNeed">どれか1つを選んでください。選ぶまで、請求金額は計算されません。</div>
+    <div class="hint">相手先から示された報酬の金額が<b>「税込」か「税抜」か</b>を確かめてから選んでください。ここを取り違えると、請求額が10%ずれます。分からないときは、相手先に確認してください。</div>
+  </div>
+
+  <details class="guide">
+    <summary>消費税、私も請求していいの?</summary>
+    <p>扱いは<b>相手先(主催者)との取り決めしだい</b>です。初めての相手には「報酬は税込◯円でよいですか?」と一言確認するのが丁寧です。</p>
+    <p><b>税込</b>:示された金額に消費税が含まれている場合です。請求書には「小計(税込)+うち消費税」の形で載ります。<br><b>税抜</b>:示された金額に消費税が含まれていない場合です。入力した金額に10%を加えて請求します。<br><b>記載しない</b>:消費税の行を請求書に載せません。</p>
+  </details>
+
+  <div class="field">
+    <label class="checkline"><input type="checkbox" id="withholdChk" checked>源泉徴収(10.21%)を差し引いて請求する</label>
+    <div class="hint">チェックを入れると、報酬(出演料など)の<b>税込の金額×10.21%</b>を差し引いて請求します。<b>相手先が個人の場合などは、差し引かないことがあります。</b>分からないときは、相手先に「源泉徴収はされますか?」と確認してください。</div>
+  </div>
+
+  <details class="guide">
+    <summary>源泉徴収ってなに?損してない?</summary>
+    <p>あなたの<b>所得税の前払い</b>です。支払側(主催者)が出演料から10.21%を差し引いて、あなたの代わりに国へ納めます。</p>
+    <p>損ではありません。<b>確定申告をすると精算され、払いすぎていれば還付(返金)されます</b>。むしろ「支払調書+確定申告」はフリーランスの基本セットです。</p>
+    <p>※報酬が100万円を超える部分は税率が20.42%になります(このツールは自動で対応します)。※このツールでは、立替精算の金額を源泉徴収の計算に含めていません。相手先によっては含めて計算することがあるので、金額が合わないときは相手先に確認してください。</p>
+    <p>※このツールは、<b>税込の金額</b>に10.21%をかけて計算しています。請求書で報酬と消費税がはっきり分かれている場合、相手先が<b>税抜の金額</b>で計算することもあります(国税庁タックスアンサー No.6929)。相手先の計算と金額が合わないときは、相手先に確認してください。</p>
+    <p>※相手先が、人を雇って給料を払っていない個人(給料について源泉徴収をする義務のない個人)の場合は、報酬についても源泉徴収をする必要がない、とされています(国税庁タックスアンサー No.2502)。当てはまるかどうかは相手先に確認し、源泉徴収をされない場合はチェックを外してください。</p>
+  </details>
+
+  <div class="field">
+    <label for="notes">備考<span class="opt">任意</span></label>
+    <textarea id="notes" rows="2" placeholder="例:お手数ですが、振込手数料のご負担をお願いいたします。"></textarea>
+    <div class="hint">振込手数料をどちらが負担するかは、事前に取り決めがあればそれに従います。</div>
+  </div>
+
+  <div class="field">
+    <label for="greetMsg">ひとことメッセージ<span class="opt">任意</span></label>
+    <textarea id="greetMsg" rows="2" placeholder="例:いつもありがとうございます。またご依頼いただけますと幸いです。" maxlength="200"></textarea>
+    <div class="hint">「備考」は事務連絡、こちらは<b>お礼や挨拶などの一言</b>を書く欄です。空欄なら請求書には何も表示されません。</div>
+  </div>
+
+  <div class="calc" id="calcBox"></div>
+</section>
+
+<!-- ================= STEP 4 ================= -->
+<section class="step" id="step4">
+  <div class="step-head"><div class="num">四</div><h2>確認して出力する</h2></div>
+  <p class="step-desc">できあがりを確認して、保存・印刷しましょう。</p>
+
+  <div class="finalcheck">
+    <div class="fc-title">🔍 保存・印刷する前に、もう一度チェック!</div>
+    <ul>
+      <li><div class="fc-h">発行日</div><div class="fc-d">今日の日付になっていますか?(出演日と同じ日付になっていないか特に注意)</div></li>
+      <li><div class="fc-h">出演日・支払期限</div><div class="fc-d">それぞれ合っていますか?</div></li>
+      <li><div class="fc-h">宛先の名前・金額・品目</div><div class="fc-d">依頼内容や成果物等に間違いはありませんか?</div></li>
+      <li><div class="fc-h">振込先(口座名義など)</div><div class="fc-d">ゆうちょ銀行の場合も支店名+口座番号で記載していますか?</div></li>
+    </ul>
+  </div>
+
+  <div class="warnbox" id="warnBox"></div>
+
+  <div class="design-picker">
+    <div class="design-picker-label">🎨 請求書のデザイン(選ぶとプレビュー・印刷・保存すべてに反映されます)</div>
+    <div class="design-picker-row" id="designPickerRow"></div>
+    <div class="field seal-field" id="sealField" hidden>
+      <label for="sealChar">角印に入れる文字<span class="opt">任意</span></label>
+      <input type="text" id="sealChar" autocomplete="off" placeholder="例:岬 花子" aria-describedby="sealHint">
+      <div class="hint" id="sealHint">お名前の横に、この文字を入れた角印を置きます(5文字まで。6文字目からは使いません)。3文字以上は2列に分かれます。空白を入れると、そこで分かれます(例:「岬 花子」)。空欄なら角印は出ません。<br>※この角印は紙面の飾りです。実際の印鑑の代わりにはなりません。</div>
+    </div>
+  </div>
+
+  <!-- プレビューは手順の外の置き場所(#previewDock。このファイルの末尾近く)にある。
+       スマホでは画面の上の窓に映っていて、このボタンで全体を開ける。PC ではボタンを出さない。 -->
+  <button type="button" class="btn outline peek-open-btn" id="peekOpenBtn">🔍 プレビューの全体を見る</button>
+
+  <div class="actions">
+    <button type="button" class="btn primary" id="printBtn">🖨 印刷 / PDF保存</button>
+    <button type="button" class="btn outline" id="pngBtn">🖼 画像で保存(PNG)</button>
+  </div>
+  <p class="save-note">PDFにしたいときは「印刷 / PDF保存」→ 送信先(プリンター)で「PDFに保存」を選びます。<br>提出する形式(PDF・画像など)は、相手先の案内に従ってください。指定がなければ、PDFが無難です。</p>
+
+  <div class="print-setting">
+    <div class="ps-head">🖨 はじめの1回だけ、印刷画面で設定してください</div>
+    <p class="ps-lead">印刷画面の右側にある「<b>詳細設定</b>」を開いて、次の2つを変えます。デザインが紙の端まで届き、余計な白い余白や文字が入らなくなります。</p>
+    <ul class="ps-list">
+      <li><b>余白</b><span class="ps-val">「なし」</span>を選ぶ</li>
+      <li><b>ヘッダーとフッター</b><span class="ps-val">チェックを外す</span></li>
+    </ul>
+    <p class="ps-note">この設定はブラウザが覚えてくれるので、2回目からは不要です。<br>設定しないと、紙の端に日付やURLが印字されたり、余白が広くなったり、2ページに分かれたりすることがあります。</p>
+  </div>
+</section>
+
+<!-- ================= STEP 5 ================= -->
+<section class="step" id="step5">
+  <div class="step-head"><div class="num">五</div><h2>提出する</h2></div>
+  <p class="step-desc">作った請求書を、正しい方法で提出しましょう。ボタンからメールの下書きを自動で作れます(<b>PDFの添付だけは手作業</b>です)。</p>
+
+  <div id="submitArea"></div>
+
+  <details class="guide" style="margin-top:14px">
+    <summary>送ったあとにやること(大事!)</summary>
+    <p><b>①控えを保管する</b>:出した請求書は自分用にも保存しておきます(スマホのフォルダでOK)。確定申告のときに使います。</p>
+    <p><b>②入金を確認する</b>:支払期限を過ぎても入金がなければ、遠慮せず確認の連絡をしましょう。請求書があるので堂々と聞けます。</p>
+  </details>
+</section>
+
+<footer class="foot">
+  入力内容はこの端末の中だけで処理され、どこにも送信されません。<br>
+  「あなたの情報」は、保存を明示的に選んだ場合だけこのブラウザに保存されます。それ以外(宛先・品目・金額など)はページを閉じると消えるので、作ったら必ず保存してください。
+  <span class="foot-owner">このツールの計算結果は目安です。金額や税金の扱いは、ご自身で相手先や税務署などに確認してください。このツールを使って生じた損害について、運営者は責任を負いません。</span>
+  <span class="foot-owner">運営:ミサキカク(個別のご質問にはお答えできません)</span>
+</footer>
+
+<!-- プレビューの置き場所。PC では右側、スマホでは画面の上の窓として、いつも表示する。
+     印刷は、この中の紙面だけを残してほかを隠す仕組みなので、.app の直下から動かさないこと。 -->
+<aside class="preview-dock" id="previewDock" aria-label="請求書のプレビュー">
+  <div class="dock-title">プレビュー(入力すると、すぐここに反映されます)</div>
+  <div class="dock-body" id="dockBody">
+    <div class="preview-wrap">
+      <div class="sheet-scaler" id="sheetScaler">
+        <div id="printArea">
+          <div id="invoiceSheet"></div>
+        </div>
+        <div class="live-hl" id="liveHl"></div>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="peek-tab" id="peekTab">全体を見る</button>
+</aside>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+const esc = s => String(s??"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- 印刷デザインテーマ ----------
+   #invoiceSheet の data-theme だけを切り替える(html/bodyには触れない)。
+   そのため画面の入力フォームの見た目は一切変わらず、プレビュー(=#invoiceSheet
+   そのもの)と印刷・PDF・PNG保存にだけ反映される。
+   テーマは、1つずつ確認しながら増やしている。
+   swA/swBはスウォッチ表示用の色(CSS側の #invoiceSheet[data-theme] の配色と合わせる)。 */
+const DESIGN_THEMES = [
+  {id:"original", name:"オリジナル",     swA:"#1A1A1A", swB:"#EFEDE6"},
+  {id:"komorebi", name:"木漏れ日の縁",   swA:"#3E6B4F", swB:"#E3EFE0"},
+  {id:"butai",    name:"舞台裏の帯",     swA:"#1B2A4A", swB:"#FFFFFF"},
+  {id:"donchou",  name:"緞帳ゴールドライン", swA:"#7A1F2B", swB:"#B8923A"},
+  {id:"hanken",   name:"半券ノッチ",     swA:"#5A3A22", swB:"#F1EAE2"},
+  {id:"noren",    name:"楽屋のれん",     swA:"#C4601F", swB:"#FCEFE3"},
+  {id:"gosenfu",  name:"五線譜",         swA:"#2A7DAA", swB:"#E6F2F8"},
+  {id:"obifu",    name:"帯封",           swA:"#C2436B", swB:"#FCEAF0"},
+  {id:"sukashi",  name:"透かしと落款",   swA:"#6B4E9B", swB:"#F2EEF8"},
+];
+const DESIGN_THEME_KEY = "misakikaku-invoice-print-theme";
+function applyDesignTheme(id){
+  const t = DESIGN_THEMES.find(x => x.id === id) || DESIGN_THEMES[0];
+  const sheet = $("invoiceSheet");
+  if(sheet){
+    if(t.id === "original") delete sheet.dataset.theme;
+    else sheet.dataset.theme = t.id;
+  }
+  document.querySelectorAll(".design-swatch").forEach(el => {
+    el.classList.toggle("active", el.dataset.themeId === t.id);
+  });
+  /* 角印に入れる文字の入力欄は、「透かしと落款」を選んだときだけ出す */
+  const sealField = $("sealField");
+  if(sealField) sealField.hidden = (t.id !== "sukashi");
+  try{ localStorage.setItem(DESIGN_THEME_KEY, t.id); }catch(e){}
+}
+/* 角印に入れる文字(5文字まで)を、列ごとに分けて返す。
+   返す値:cols = 列の配列(読む順。1列目が右の列)、text = 入力欄に戻す整えた文字列。
+   ・文字は「見た目の1文字」で数える(異体字や絵文字のように、内部では複数の
+     符号でできている文字を途中で切らないため)。数える仕組み(Intl.Segmenter)が
+     使えない環境では、符号1つを1文字として数える。
+   ・入力に空白があれば、最初の空白で2列に分ける(「岬 花子」→ 岬|花子)。
+     姓と名の境目はプログラムには分からないので、利用者に空白で示してもらう。
+   ・空白がなければ、2文字までは1列、3文字以上は前半と後半の2列に分ける。 */
+function sealParts(){
+  const raw = $("sealChar").value.trim();
+  if(!raw) return {cols:[], text:""};
+  /* 先に空白で前後に分け、残りの空白を取り除いてから、文字を数える。
+     (数えてから空白を取り除くと、空白をはさんだ記号どうしがくっついて
+     1文字に変わり、整えた文字列を読み直したときに列が変わることがある) */
+  const m = raw.match(/^(\S+)\s+([\s\S]*)$/);
+  const toChars = s => {
+    if(!s) return [];
+    try{
+      if(typeof Intl !== "undefined" && Intl.Segmenter){
+        return Array.from(new Intl.Segmenter("ja", {granularity:"grapheme"}).segment(s), x => x.segment);
+      }
+    }catch(e){}
+    return Array.from(s);
+  };
+  const first = toChars(m ? m[1] : raw).slice(0, 5);
+  const rest = toChars(m ? m[2].replace(/\s+/g, "") : "").slice(0, 5 - first.length);
+  const n = first.length + rest.length;
+  if(!n) return {cols:[], text:""};
+  if(rest.length) return {cols:[first, rest], text:first.join("") + " " + rest.join("")};
+  const text = first.join("");
+  if(n <= 2) return {cols:[first], text};
+  const half = Math.ceil(n / 2);
+  return {cols:[first.slice(0, half), first.slice(half)], text};
+}
+/* 角印のHTML。1文字なら大きく1字。2文字以上は、列ごとに1文字ずつ縦に積む。
+   文字の大きさは、いちばん長い列の文字数で決める(CSSの fs◯◯ と lg を参照)。 */
+function sealHtml(cols){
+  const n = cols.reduce((a, c) => a + c.length, 0);
+  if(!n) return "";
+  if(n === 1) return `<span class="inv-seal">${esc(cols[0][0])}</span>`;
+  const maxLen = Math.max(...cols.map(c => c.length));
+  const fs = maxLen <= 1 ? 19 : (cols.length === 1 ? 19 : maxLen === 2 ? 18 : maxLen === 3 ? 15 : 12);
+  return `<span class="inv-seal multi fs${fs}${maxLen >= 3 ? " lg" : ""}">${
+    cols.map(c => `<span class="col">${c.map(g => `<i>${esc(g)}</i>`).join("")}</span>`).join("")
+  }</span>`;
+}
+function renderDesignPicker(){
+  const row = $("designPickerRow");
+  row.innerHTML = DESIGN_THEMES.map(t =>
+    `<button type="button" class="design-swatch" data-theme-id="${t.id}" aria-label="デザイン:${t.name}">
+      <span class="dot" style="--sw-a:${t.swA};--sw-b:${t.swB}"></span>
+      <span class="nm">${t.name}</span>
+    </button>`
+  ).join("");
+  row.addEventListener("click", e => {
+    const btn = e.target.closest(".design-swatch");
+    if(!btn) return;
+    applyDesignTheme(btn.dataset.themeId);
+    /* 切り替え直後は請求書の中身がまだ古い状態のままなので再描画する。
+       ページ読み込み直後の初回呼び出しはここを通らないが、
+       スクリプト末尾の初回 updateAll() がそのとき確定したテーマを見て描画するので問題ない。 */
+    if(typeof updateAll === "function") updateAll();
+  });
+}
+renderDesignPicker();
+let savedDesignTheme = "original";
+try{ savedDesignTheme = localStorage.getItem(DESIGN_THEME_KEY) || "original"; }catch(e){}
+applyDesignTheme(savedDesignTheme);
+
+/* ---------- state ---------- */
+/* 区分は「報酬」と「デポジット返金」の2つだけにしている。
+   以前は立替(実費の肩代わり)も選べたが、実際の利用は年2〜3回程度で、
+   稽古場でその場でレシートを受け取り現金精算することが多いと分かったため、
+   このツールから外した(税率判定・レシート保管・内税計算など、初心者には
+   負担の大きい概念がここに集中していた)。立替が生じた場合は、このツールを
+   使わず個別にやりとりしてもらう運用に統一する。 */
+const CLS = {
+  r10:{label:"出演料・報酬(10%)", sheet:"10%"},
+  /* 一般用には「デポジット返金」を出さない(ミサキカクだけの仕組みのため) */
+  tadv:{label:"立替精算", sheet:"立替精算"}
+};
+/* tpl:プリセット由来の雛形文字列(「◯月◯日」を含む)。
+   出演日を変更するたびに desc を tpl から作り直すので、日付を直しても追従する。
+   ユーザーが desc を手入力した時点で tpl は null になり、以後上書きされない。 */
+const newItem = () => ({desc:"", qty:1, price:"", cls:"r10", tpl:null});
+let items = [ newItem() ];
+
+/* ---------- init dates & invoice no ---------- */
+const today = new Date();
+const pad = n => String(n).padStart(2,"0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseYmd = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+$("issueDate").value = ymd(today);
+$("invNo").placeholder = `例:${today.getFullYear()}${pad(today.getMonth()+1)}${pad(today.getDate())}-01`;
+
+/* ---------- Japanese national holidays (fixed + happy-monday + equinox + furikae) ---------- */
+function nthMonday(year, month, nth){
+  const d = new Date(year, month, 1);
+  let count = 0;
+  while(d.getMonth()===month){
+    if(d.getDay()===1){ count++; if(count===nth) return new Date(d); }
+    d.setDate(d.getDate()+1);
+  }
+  return null;
+}
+function vernalEquinoxDay(year){ return Math.floor(20.8431 + 0.242194*(year-1980) - Math.floor((year-1980)/4)); }
+function autumnalEquinoxDay(year){ return Math.floor(23.2488 + 0.242194*(year-1980) - Math.floor((year-1980)/4)); }
+const holidayCache = {};
+function holidaySetForYear(year){
+  if(holidayCache[year]) return holidayCache[year];
+  const set = new Set();
+  const add = d => { if(d) set.add(d.toDateString()); };
+  [[0,1],[1,11],[1,23],[3,29],[4,3],[4,4],[4,5],[7,11],[10,3],[10,23]]
+    .forEach(([m,d]) => add(new Date(year,m,d)));
+  add(nthMonday(year,0,2));   // 成人の日
+  add(nthMonday(year,6,3));   // 海の日
+  add(nthMonday(year,8,3));   // 敬老の日
+  add(nthMonday(year,9,2));   // スポーツの日
+  add(new Date(year,2,vernalEquinoxDay(year)));   // 春分の日
+  add(new Date(year,8,autumnalEquinoxDay(year))); // 秋分の日
+  // 国民の休日:前後を祝日に挟まれた平日(例:敬老の日と秋分の日の間の火曜)
+  Array.from(set).forEach(ds => {
+    const d = new Date(ds);
+    const gap = new Date(d); gap.setDate(gap.getDate()+1);
+    const after = new Date(d); after.setDate(after.getDate()+2);
+    if(gap.getDay()!==0 && !set.has(gap.toDateString()) && set.has(after.toDateString())){
+      set.add(gap.toDateString());
+    }
+  });
+  // 振替休日:祝日が日曜のとき、その後の最初の非祝日を休日に
+  Array.from(set).forEach(ds => {
+    const d = new Date(ds);
+    if(d.getDay()===0){
+      let nd = new Date(d);
+      do{ nd.setDate(nd.getDate()+1); } while(set.has(nd.toDateString()));
+      set.add(nd.toDateString());
+    }
+  });
+  holidayCache[year] = set;
+  return set;
+}
+function isJPHoliday(date){ return holidaySetForYear(date.getFullYear()).has(date.toDateString()); }
+function isWeekend(date){ const d = date.getDay(); return d===0 || d===6; }
+/* 金融機関の年末年始休業(12/31〜1/3)。祝日ではないが振込ができない日。 */
+function isBankYearEnd(date){
+  const m = date.getMonth(), d = date.getDate();
+  return (m===11 && d===31) || (m===0 && d<=3);
+}
+/* 銀行休業日 = 土日 + 祝日(振替休日・国民の休日を含む) + 年末年始 */
+function isBankClosed(date){ return isWeekend(date) || isJPHoliday(date) || isBankYearEnd(date); }
+/* 翌銀行営業日(その日が営業日ならその日を返す) */
+function nextBankBusinessDay(date){
+  const d = new Date(date);
+  let guard = 0;
+  while(isBankClosed(d) && guard++ < 30) d.setDate(d.getDate()+1);
+  return d;
+}
+/* 月末日を渡したときに桁あふれしないよう、月末でクランプする。
+   例:1月31日 + 1か月 → 「2月31日」= 3月3日 ではなく 2月28日 になる。 */
+function addMonths(date, n){
+  const y = date.getFullYear(), m = date.getMonth() + n, d = date.getDate();
+  const lastDay = new Date(y, m + 1, 0).getDate();
+  return new Date(y, m, Math.min(d, lastDay));
+}
+function lastDayOfMonth(date){ return new Date(date.getFullYear(), date.getMonth()+1, 0); }
+
+/* ---------- due date auto-calc ----------
+   ①発行日が「出演日の翌月25日」までなら → 出演日の翌月末
+   ②それを過ぎたら → 発行日の翌月末
+   月末が銀行休業日(土日・祝日・年末年始)なら翌銀行営業日にずらす。
+   月をまたぐ場合(1/31が土曜 → 2/2 など)もそのまま繰り下げる。
+   出演日が未入力なら発行日基準で翌月末。 */
+/* 一般用:支払期限は相手先との取り決めで決まるので、自動では入れない。
+   「翌月末にする」ボタンを押したときだけ、出演日(未入力なら発行日)の翌月末を入れる。
+   月末が銀行休業日なら、翌銀行営業日にずらす。 */
+function computeDueDate(){
+  const baseStr = $("perfDate").value || $("issueDate").value;
+  if(!baseStr) return "";
+  return ymd(nextBankBusinessDay(lastDayOfMonth(addMonths(parseYmd(baseStr), 1))));
+}
+function autoFillDueDate(){ /* 一般用では自動で入れない */ }
+$("dueAutoBtn").addEventListener("click", () => {
+  const v = computeDueDate();
+  if(v) $("dueDate").value = v;
+  updateAll();
+});
+$("issueDate").addEventListener("change", () => { autoFillDueDate(); updateAll(); });
+$("todayBtn").addEventListener("click", () => {
+  $("issueDate").value = ymd(new Date());
+  autoFillDueDate(); updateAll();
+});
+/* 出演日:支払期限の再計算と、雛形品目への日付差し込みをまとめて行う。
+   refreshTemplatedItems() は後方で定義されるが、実行時には解決済み。 */
+$("perfDate").addEventListener("change", () => {
+  autoFillDueDate();
+  if(refreshTemplatedItems()) renderItems();
+  updateAll();
+});
+autoFillDueDate();
+
+/* ---------- item rows ---------- */
+/* 行の金額。数量・単価のどちらかが未入力なら null(＝「－」表示)。
+   小数入力された場合も画面・請求書・合計のすべてで同じ丸め方(四捨五入)にする。 */
+function lineAmount(it){
+  if(it.qty==="" || it.price==="") return null;
+  const q = Number(it.qty), p = Number(it.price);
+  if(!isFinite(q) || !isFinite(p)) return null;
+  return Math.round(q*p);
+}
+/* 返金・相殺のマイナス金額を許可する。数値でない入力は計算に使わない。 */
+function readFiniteNumber(value){
+  if(value === "") return "";
+  const n = Number(value);
+  return Number.isFinite(n) ? n : "";
+}
+function renderItems(){
+  const box = $("itemRows");
+  box.innerHTML = "";
+  items.forEach((it, i) => {
+    const card = document.createElement("div");
+    card.className = "item-card";
+    const opts = Object.keys(CLS).map(k =>
+      `<option value="${k}" ${it.cls===k?"selected":""}>${CLS[k].label}</option>`).join("");
+    card.innerHTML = `
+      <div class="ic-top">
+        <input type="text" data-i="${i}" data-k="desc" value="${esc(it.desc)}" placeholder="出演料(◯月◯日 公演名) など">
+        ${items.length>1 ? `<button type="button" class="del" data-del="${i}" aria-label="行を削除">×</button>` : ""}
+      </div>
+      <div class="ic-bottom">
+        <div class="ic-f"><label>区分<span class="cls-hint">※消費税率です。源泉徴収は自動計算されます</span></label>
+          <select data-i="${i}" data-k="cls">${opts}</select></div>
+        <div class="ic-f"><label>数量</label>
+          <input type="number" data-i="${i}" data-k="qty" value="${esc(it.qty)}" step="1" inputmode="numeric"></div>
+        <div class="ic-f"><label>単価(円)</label>
+          <input type="number" data-i="${i}" data-k="price" value="${esc(it.price)}" step="1" inputmode="numeric" placeholder="10000"></div>
+        <div class="ic-amt"><label>金額</label>
+          <span class="v">${lineAmount(it)!==null ? yen(lineAmount(it)) : "－"}</span></div>
+      </div>`;
+    box.appendChild(card);
+  });
+}
+function onItemEdit(e){
+  const i = e.target.dataset.i, k = e.target.dataset.k;
+  if(i===undefined) return;
+  if(k==="desc"){
+    items[i].desc = e.target.value;
+    items[i].tpl = null; // 手入力されたら自動差し込みの対象から外す
+  }
+  else if(k==="cls") items[i].cls = e.target.value;
+  else items[i][k] = readFiniteNumber(e.target.value);
+  // update amount display of this card only
+  const card = e.target.closest(".item-card");
+  const it = items[i];
+  card.querySelector(".ic-amt .v").textContent = lineAmount(it)!==null ? yen(lineAmount(it)) : "－";
+  updateAll();
+}
+$("itemRows").addEventListener("input", onItemEdit);
+$("itemRows").addEventListener("change", onItemEdit);
+$("itemRows").addEventListener("click", e => {
+  const d = e.target.dataset.del;
+  if(d!==undefined){ items.splice(Number(d),1); renderItems(); updateAll(); }
+});
+$("addRowBtn").addEventListener("click", () => {
+  items.push(newItem());
+  renderItems(); updateAll();
+});
+
+/* ---------- Misakikaku presets ---------- */
+function perfDateJp(){
+  const v = $("perfDate").value;
+  if(!v) return null;
+  const d = parseYmd(v);
+  return `${d.getMonth()+1}月${d.getDate()}日`;
+}
+/* 雛形文字列から実際の表示文字列を作る(出演日が未入力なら「◯月◯日」のまま) */
+function renderTpl(tpl){
+  const dj = perfDateJp();
+  return dj ? tpl.split("◯月◯日").join(dj) : tpl;
+}
+/* 出演日が変わったら、雛形を持つ品目をすべて作り直す(手入力済みの行は触らない) */
+function refreshTemplatedItems(){
+  let changed = false;
+  items.forEach(it => {
+    if(it.tpl){
+      const next = renderTpl(it.tpl);
+      if(next !== it.desc){ it.desc = next; changed = true; }
+    }
+  });
+  return changed;
+}
+
+/* ---------- calculations ---------- */
+function calc(){
+  /* 一般用:消費税の扱いは初期値を置かず、利用者に必ず選んでもらう。
+     選ぶまでは needTax を立て、金額を計算しない(すべて0で返す)。
+     相手先との取り決めは人によって違い、どの初期値にしても、だれかの請求額が
+     10%ずれるため。needTax のあいだは、印刷・保存・メールの下書きも止める。 */
+  const taxChecked = document.querySelector('input[name="taxMode"]:checked');
+  $("taxNeed").hidden = !!taxChecked;
+  if(!taxChecked){
+    /* taxMode:"none"・withhold:false は、紙面に「(税込・源泉徴収後)」などの添え書きを出さないため */
+    return {taxMode:"none", needTax:true, raw:0, rewardRaw:0, rewEx:0, rewTax:0, rewIn:0, t0:0, tadv:0, tate:0, total:0, wh:0, due:0, withhold:false};
+  }
+  const taxMode = taxChecked.value;
+  const withhold = $("withholdChk").checked;
+
+  // 区分ごとの合計
+  let rewardRaw = 0, t0 = 0, tadv = 0;
+  items.forEach(it => {
+    const a = lineAmount(it) || 0;
+    if(it.cls==="t0") t0 += a;          // デポジット返金(預り金)
+    else if(it.cls==="tadv") tadv += a; // 立替精算(実費の肩代わり)
+    else rewardRaw += a;
+  });
+
+  // 正負どちらの精算でも、端数処理の方向を対称にする。
+  const floorTax = n => n < 0 ? -Math.floor(-n) : Math.floor(n);
+  // 報酬部分:消費税モードに従う
+  let rewEx, rewTax, rewIn;
+  if(taxMode==="excl"){ rewEx = rewardRaw; rewTax = floorTax(rewEx*0.10); rewIn = rewEx+rewTax; }
+  else if(taxMode==="incl"){ rewIn = rewardRaw; rewTax = floorTax(rewIn*10/110 + (rewIn >= 0 ? 1e-9 : -1e-9)); rewEx = rewIn - rewTax; }
+  else { rewEx = rewardRaw; rewTax = 0; rewIn = rewardRaw; }
+
+  // デポジット返金(預り金)も立替精算(実費の肩代わり)も、発行者自身の
+  // 課税売上ではないため、消費税は加算せず・源泉の対象にもしない。
+  // どちらも税込金額をそのまま請求総額に足すだけ(内訳は請求書に書かず、
+  // 立替精算はレシート・領収証の現物で裏付ける運用)。
+  const tate = t0 + tadv;
+
+  const total = rewIn + tate; // 源泉差引前の請求総額
+
+  // 源泉徴収:報酬の税込額×10.21%(100万円超は超過分20.42%)。デポジットは除外。
+  let wh = 0;
+  if(withhold){
+    const base = rewIn;
+    wh = base <= 1000000
+      ? floorTax(base*0.1021)
+      : floorTax((base-1000000)*0.2042) + 102100;
+  }
+  const due = total - wh;
+  const raw = rewardRaw + tate;
+  return {taxMode, raw, rewardRaw, rewEx, rewTax, rewIn, t0, tadv, tate, total, wh, due, withhold};
+}
+
+function renderCalc(c){
+  if(c.needTax){
+    $("calcBox").innerHTML = `<div class="row" style="color:var(--shu);font-weight:700"><span>「消費税の扱い」を選ぶと、ここに請求金額が出ます。</span><span></span></div>`;
+    return;
+  }
+  let html = "";
+  if(c.taxMode==="incl"){
+    html += `<div class="row"><span>小計(税込)</span><span class="num">${yen(c.total)}</span></div>`;
+    if(c.rewIn !== 0)
+      html += `<div class="row" style="color:var(--muted)"><span>(10%対象の税込対価)</span><span class="num">${yen(c.rewIn)}</span></div>`;
+    if(c.rewTax !== 0)
+      html += `<div class="row" style="color:var(--muted)"><span>(うち消費税10%)</span><span class="num">${yen(c.rewTax)}</span></div>`;
+  } else if(c.taxMode==="excl"){
+    html += `<div class="row"><span>小計${c.tate>0?"":"(税抜)"}</span><span class="num">${yen(c.rewEx + c.tate)}</span></div>`;
+    if(c.rewEx !== 0)
+      html += `<div class="row" style="color:var(--muted)"><span>(10%対象の税抜対価)</span><span class="num">${yen(c.rewEx)}</span></div>`;
+    html += `<div class="row"><span>消費税(10%)</span><span class="num">${yen(c.rewTax)}</span></div>`;
+    if(c.tate!==0){
+      const noTax = [];
+      if(c.tadv!==0) noTax.push("立替精算");
+      if(c.t0!==0)   noTax.push("デポジット");
+      html += `<div class="row" style="color:var(--muted);font-size:12px"><span>※${noTax.join("・")}(${yen(c.tate)})は消費税の対象外のため加算していません</span><span></span></div>`;
+    }
+  } else {
+    html += `<div class="row"><span>小計</span><span class="num">${yen(c.total)}</span></div>`;
+  }
+  if(c.tadv!==0)
+    html += `<div class="row" style="color:var(--muted)"><span>(うち立替精算 ※源泉徴収の計算に含めていません)</span><span class="num">${yen(c.tadv)}</span></div>`;
+  if(c.t0!==0)
+    html += `<div class="row" style="color:var(--muted)"><span>(うちデポジット返金 ※源泉対象外)</span><span class="num">${yen(c.t0)}</span></div>`;
+  if(c.withhold)
+    html += `<div class="row minus"><span>源泉徴収税額(${c.rewIn>1000000?"10.21%/20.42%":"10.21%"})</span><span class="num">△ ${yen(c.wh)}</span></div>`;
+  html += `<div class="row total"><span>差引 ご請求金額</span><span class="num">${yen(c.due)}</span></div>`;
+  $("calcBox").innerHTML = html;
+}
+
+/* ---------- invoice sheet ---------- */
+const fmtDate = v => {
+  if(!v) return "";
+  const [y,m,d] = v.split("-");
+  return `${y}年${Number(m)}月${Number(d)}日`;
+};
+
+/* 区分列の表示文字列。
+   消費税「記載しない」を選んでいるのに品目行だけ「10%」と印字されると、
+   消費税を書かない請求書に税率だけ載った矛盾書類になってしまう。
+   そのため「記載しない」のときは税率を外した表記にする。 */
+function clsSheetLabel(cls, taxMode){
+  const def = CLS[cls] || CLS.r10;
+  if(taxMode !== "none") return def.sheet;
+  return {r10:"", tadv:"立替精算", t0:"対象外"}[cls] ?? "";
+}
+
+function renderSheet(c){
+  const fromLines = [];
+  if($("fromAddr").value) fromLines.push(esc($("fromAddr").value));
+  if($("fromTel").value) fromLines.push("TEL:" + esc($("fromTel").value));
+  if($("fromMail").value) fromLines.push(esc($("fromMail").value));
+  if($("fromInvoiceNo").value) fromLines.push("登録番号:" + esc($("fromInvoiceNo").value));
+
+  const itemRowsHtml = items
+    .filter(it => it.desc || it.price)
+    .map(it => `<tr>
+      <td>${esc(it.desc)||"　"}</td>
+      <td class="c">${clsSheetLabel(it.cls, c.taxMode)}</td>
+      <td class="c">${it.qty!==""?esc(it.qty):""}</td>
+      <td class="r">${it.price!==""?Number(it.price).toLocaleString("ja-JP"):""}</td>
+      <td class="r">${lineAmount(it)!==null?lineAmount(it).toLocaleString("ja-JP"):""}</td>
+    </tr>`).join("");
+
+  const emptyRows = Math.max(0, 4 - items.filter(it=>it.desc||it.price).length);
+  const emptyHtml = Array(emptyRows).fill('<tr><td>　</td><td></td><td></td><td></td><td></td></tr>').join("");
+
+  let totals = "";
+  if(c.taxMode==="incl"){
+    totals += `<tr><td class="lbl">小計(税込)</td><td class="val">${yen(c.total)}</td></tr>`;
+    if(c.rewIn !== 0)
+      totals += `<tr><td class="lbl">10%対象の税込対価</td><td class="val">${yen(c.rewIn)}</td></tr>`;
+    if(c.rewTax !== 0)
+      totals += `<tr><td class="lbl">(うち消費税10%)</td><td class="val">${yen(c.rewTax)}</td></tr>`;
+  } else if(c.taxMode==="excl"){
+    totals += `<tr><td class="lbl">小計${c.tate>0?"":"(税抜)"}</td><td class="val">${yen(c.rewEx + c.tate)}</td></tr>`;
+    if(c.rewEx !== 0)
+      totals += `<tr><td class="lbl">10%対象の税抜対価</td><td class="val">${yen(c.rewEx)}</td></tr>`;
+    totals += `<tr><td class="lbl">消費税(10%)</td><td class="val">${yen(c.rewTax)}</td></tr>`;
+  } else {
+    totals += `<tr><td class="lbl">小計</td><td class="val">${yen(c.total)}</td></tr>`;
+  }
+  if(c.tadv!==0)
+    totals += `<tr><td class="lbl">(立替精算)</td><td class="val">${yen(c.tadv)}</td></tr>`;
+  if(c.t0!==0)
+    totals += `<tr><td class="lbl">(デポジット返金)</td><td class="val">${yen(c.t0)}</td></tr>`;
+  if(c.withhold) totals += `<tr><td class="lbl">源泉徴収税額</td><td class="val">△ ${yen(c.wh)}</td></tr>`;
+  totals += `<tr class="grand"><td class="lbl">差引ご請求金額</td><td class="val">${yen(c.due)}</td></tr>`;
+  /* 消費税の扱いを選ぶ前は、合計欄に0円を並べず、まだ決まっていないことが分かる表示にする */
+  if(c.needTax) totals = `<tr class="grand"><td class="lbl">差引ご請求金額</td><td class="val">―</td></tr>`;
+
+  const bankParts = [];
+  if($("bankName").value || $("bankBranch").value) bankParts.push([esc($("bankName").value), esc($("bankBranch").value)].filter(Boolean).join("　"));
+  if($("bankType").value) bankParts.push(esc($("bankType").value));
+  if($("bankHolder").value) bankParts.push("口座名義:" + esc($("bankHolder").value));
+
+  /* 角印は「透かしと落款」を選んでいて、文字が入力されているときだけ出す。
+     ほかのテーマでは要素そのものを出さないので、紙面は今までと変わらない。 */
+  const sheetTheme = $("invoiceSheet").dataset.theme;
+  const sealCols = (sheetTheme === "sukashi") ? sealParts().cols : [];
+  const seal = sealHtml(sealCols);
+  const sealLarge = sealCols.some(c => c.length >= 3);
+  /* 半券ノッチの右端の帯に入れる横向きの「Invoice」。このテーマのときだけ出す。 */
+  const stub = (sheetTheme === "hanken") ? '<div class="inv-stub">Invoice</div>' : "";
+  /* 楽屋のれんでは、題字を柿の札にするため、題字の文字を札の要素で包む。 */
+  const titleTagOpen  = (sheetTheme === "noren") ? '<span class="inv-title-tag">' : "";
+  const titleTagClose = (sheetTheme === "noren") ? '</span>' : "";
+
+  /* 先頭の inv-pg-top と末尾の inv-pg-bottom は、中身のない目印。画面では高さ0で
+     何も表示されない。紙1枚に収まらない請求書を印刷するときだけ、各ページの
+     上と下にくり返し入る余白になる(@media print の data-long の指定を参照)。 */
+  $("invoiceSheet").innerHTML = `
+    <div class="inv-pg-top"></div>
+    <div class="inv-meta">
+      発行日:${fmtDate($("issueDate").value)||"　"}<br>
+      ${$("invNo").value ? "請求書番号:" + esc($("invNo").value) + "<br>" : ""}
+      ${$("dueDate").value ? "お支払期限:" + fmtDate($("dueDate").value) : ""}
+    </div>${stub}
+    <div class="inv-title">${titleTagOpen}請　求　書${titleTagClose}</div>
+    <div class="inv-cols">
+      <div class="inv-to">
+        <div class="to-name">${esc($("toName").value)||"（宛名を入力してください）"}</div>
+        ${$("toAddr").value ? '<div class="to-addr">'+esc($("toAddr").value)+'</div>' : ''}
+      </div>
+      <div class="inv-from">
+        <div class="from-name${seal ? " has-seal" : ""}${sealLarge ? " seal-lg" : ""}">${esc($("fromName").value)||"（お名前を入力してください）"}${seal}</div>
+        ${fromLines.join("<br>")}
+      </div>
+    </div>
+    ${$("subject").value ? `<div class="inv-subject">件名:${esc($("subject").value)}</div>` : ""}
+    <div class="inv-greeting">下記のとおりご請求申し上げます。</div>
+    <div class="inv-amountbox">
+      <span class="lbl">ご請求金額</span>
+      <span class="val">${c.needTax ? "―" : yen(c.due)}${
+        c.taxMode!=="none"
+          ? `<span style="font-size:13px">（税込${c.withhold?"・源泉徴収後":""}）</span>`
+          : (c.withhold ? '<span style="font-size:13px">（源泉徴収後）</span>' : "")
+      }</span>
+    </div>
+    <table class="inv-items">
+      <thead><tr><th style="width:50%">内容</th><th style="width:11%">区分</th><th style="width:8%">数量</th><th style="width:15%">単価(円)</th><th style="width:16%">金額(円)</th></tr></thead>
+      <tbody>${itemRowsHtml}${emptyHtml}</tbody>
+    </table>
+    <div class="inv-summary-area">
+      <table class="inv-totals"><tbody>${totals}</tbody></table>
+      ${bankParts.length ? `<div class="inv-bank"><div class="bank-title">お振込先</div>${bankParts.join("<br>")}</div>` : ""}
+    </div>
+    ${$("notes").value ? `<div class="inv-notes"><div class="notes-title">備考</div>${esc($("notes").value)}</div>` : ""}
+    ${$("greetMsg").value.trim() ? `<div class="inv-greetmsg">${esc($("greetMsg").value.trim())}</div>` : ""}
+    <div class="inv-pg-bottom"></div>
+  `;
+}
+
+/* ---------- progress rail ---------- */
+function updateRail(c){
+  const s1 = $("fromName").value && $("bankName").value && $("bankType").value && $("bankHolder").value;
+  const s2 = !!$("toName").value;
+  /* 一般用:消費税の扱いを選ぶまで金額が出ないので、③の完了は「品目に内容と金額が入っているか」で見る */
+  const s3 = items.some(it => it.desc) && items.some(it => (lineAmount(it) || 0) > 0);
+  const s4 = s1 && s2 && s3 && !c.needTax;
+  [[1,s1],[2,s2],[3,s3],[4,s4]].forEach(([n,ok])=>{
+    document.querySelector(`.stamp[data-step="${n}"]`).classList.toggle("done", !!ok);
+  });
+  // warn box
+  const missing = [];
+  if(!s1) missing.push("①お名前と振込先");
+  if(!s2) missing.push("②宛名");
+  if(!s3) missing.push("③品目と金額");
+  if(c.needTax) missing.push("③消費税の扱い");
+  const wb = $("warnBox");
+  if(missing.length){
+    wb.textContent = "あと少し! " + missing.join("、") + " が未入力です。埋めると完成です。";
+    wb.classList.add("show");
+  } else wb.classList.remove("show");
+}
+
+/* ---------- preview scaling ---------- */
+/* 横幅1000px以上のとき、画面を左右に分ける(CSSの @media と同じ境目)。 */
+function isSideLayout(){
+  return !!(window.matchMedia && window.matchMedia("(min-width:1000px)").matches);
+}
+function scaleSheet(){
+  const wrap = document.querySelector(".preview-wrap");
+  const scaler = $("sheetScaler");
+  if(isSideLayout()){
+    /* PC:右側の置き場所に、A4の紙1枚がちょうど収まる幅にする。
+       高さから逆算した幅(紙の縦横比 1123:794)と、置き場所の幅の、小さいほうを使う。
+       32 は .preview-wrap の左右(上下)の余白 16px×2。 */
+    const body = $("dockBody");
+    /* 高さを測る前に、紙面の幅をいったん最小にする。窓を縮めた直後は、前の幅のままの紙面が
+       置き場所からはみ出して横のスクロールバーが出ており、そのぶん高さが低く測られてしまう */
+    wrap.style.width = "260px";
+    const fitW = Math.floor((body.clientHeight - 32) * 794 / 1123 + 32);
+    wrap.style.width = Math.max(260, Math.min(body.clientWidth, fitW)) + "px";
+  } else {
+    /* スマホ:幅はCSSで実寸(826px)に固定し、窓の中での位置と大きさは updateLive() が決める */
+    wrap.style.width = "";
+  }
+  const w = wrap.clientWidth - 32;
+  const scale = Math.min(1, w / 794);
+  scaler.style.transform = `scale(${scale})`;
+  scaler.style.width = "794px";
+  scaler.style.height = (($("invoiceSheet").offsetHeight) * scale) + "px";
+  markLongSheet();
+  updateLive();
+}
+
+/* ---------- 入力中の項目を、プレビューの上で示す ----------
+   入力欄を押している間、その項目が請求書のどこに入るかを、目印の枠(#liveHl)で囲む。
+   スマホでは、のぞき窓の中の紙面を、その場所が見えるように動かす。
+   紙面は入力のたびに作り直されるので、目印も scaleSheet() の最後で毎回置き直す。 */
+let liveEl = null;          // いま押されている入力欄
+let liveOverview = false;   // デザインを選んだ直後か(スマホの窓に、紙の上のほうを端から端まで映す)
+let liveClearTimer = null;
+/* 入力欄のID → 紙面の中の場所 */
+const LIVE_MAP = {
+  fromName:".from-name", fromAddr:".inv-from", fromTel:".inv-from", fromMail:".inv-from", fromInvoiceNo:".inv-from",
+  toName:".to-name", toAddr:".to-addr", subject:".inv-subject",
+  perfDate:".inv-meta", issueDate:".inv-meta", invNo:".inv-meta", dueDate:".inv-meta",
+  bankName:".inv-bank", bankBranch:".inv-bank", bankType:".inv-bank", bankHolder:".inv-bank",
+  notes:".inv-notes", greetMsg:".inv-greetmsg", withholdChk:"table.inv-totals", sealChar:".inv-seal"
+};
+/* まだ空欄で、紙面にその場所がないときに、代わりに示す場所(入る位置のすぐ近く) */
+const LIVE_FALLBACK = {
+  subject:".inv-greeting", toAddr:".to-name", notes:".inv-summary-area", greetMsg:".inv-summary-area", sealChar:".from-name",
+  bankName:".inv-summary-area", bankBranch:".inv-summary-area", bankType:".inv-summary-area", bankHolder:".inv-summary-area"
+};
+/* 代わりの場所のうち、左から何割だけを示すか。振込先は、合計欄の左どなり(横幅の45%)に入るので、
+   空欄のうちは、その入る場所だけを囲む(行全体を囲むと、合計欄を指しているように見える) */
+const LIVE_FALLBACK_W = {bankName:.45, bankBranch:.45, bankType:.45, bankHolder:.45};
+let liveFracW = 1;
+function liveTarget(el){
+  liveFracW = 1;
+  if(!el || !el.isConnected) return null;
+  const sheet = $("invoiceSheet");
+  const pick = sel => { const t = sel ? sheet.querySelector(sel) : null; return (t && t.offsetHeight) ? t : null; };
+  if(el.dataset && el.dataset.k){
+    /* 品目:紙面には、内容か単価が入っている行だけが並ぶ。何番目の行かを数える */
+    const i = Number(el.dataset.i);
+    let n = -1, filled = false;
+    for(let j = 0; j <= i && j < items.length; j++){
+      filled = !!(items[j].desc || items[j].price);
+      if(filled) n++;
+    }
+    const rows = sheet.querySelectorAll("table.inv-items tbody tr");
+    /* まだ何も入っていない行は紙面に出ていないので、品目の表全体を示す */
+    return (filled && rows[n]) ? rows[n] : pick("table.inv-items");
+  }
+  if(el.name === "taxMode") return pick("table.inv-totals");
+  const hit = pick(LIVE_MAP[el.id]);
+  if(hit) return hit;
+  const near = pick(LIVE_FALLBACK[el.id]);
+  if(near) liveFracW = LIVE_FALLBACK_W[el.id] || 1;
+  return near;
+}
+/* 紙面の中での位置と大きさ(紙面の px)。画面上の拡大・縮小や移動の影響を受けない求め方 */
+function rectInSheet(t){
+  const sheet = $("invoiceSheet");
+  const s = sheet.getBoundingClientRect(), r = t.getBoundingClientRect();
+  const k = (s.width / sheet.offsetWidth) || 1;
+  return {x:(r.left - s.left) / k, y:(r.top - s.top) / k, w:r.width / k, h:r.height / k};
+}
+function updateLive(){
+  if(window.matchMedia && window.matchMedia("print").matches) return;
+  const hl = $("liveHl"), wrap = document.querySelector(".preview-wrap"), dock = $("previewDock");
+  const t = liveTarget(liveEl);
+  const r = t ? rectInSheet(t) : null;
+  if(r){
+    r.w *= liveFracW;
+    hl.style.left = (r.x - 6) + "px"; hl.style.top = (r.y - 4) + "px";
+    hl.style.width = (r.w + 12) + "px"; hl.style.height = (r.h + 8) + "px";
+    hl.classList.add("on");
+  } else {
+    hl.classList.remove("on");
+  }
+  const dockBody = $("dockBody");
+  if(isSideLayout()){
+    wrap.style.transform = ""; dockBody.style.height = "";
+    /* PC:紙が2枚以上の長さで、示す場所が右の枠の外にあるときは、見える位置まで送る */
+    if(t){
+      const b = dockBody.getBoundingClientRect(), tr = t.getBoundingClientRect();
+      if(tr.top < b.top + 8) dockBody.scrollTop -= (b.top + 8 - tr.top);
+      else if(tr.bottom > b.bottom - 8) dockBody.scrollTop += (tr.bottom - b.bottom + 8);
+    }
+    return;
+  }
+  /* ここから下は、スマホののぞき窓 */
+  const W = dock.clientWidth, tab = $("peekTab");
+  if(document.body.classList.contains("preview-open")){
+    /* 全体を開いているとき:紙面の幅を画面の幅に合わせる。紙面は縮めて映しているだけで、
+       もとの大きさぶんの場所を取っているので、送れる範囲を見た目の高さに合わせる */
+    const s = W / 826;
+    wrap.style.transform = `scale(${s})`;
+    dockBody.style.height = Math.ceil(($("invoiceSheet").offsetHeight + 32) * s) + "px";
+    tab.textContent = "閉じる";
+    return;
+  }
+  dockBody.style.height = "";
+  tab.textContent = "全体を見る";
+  dock.scrollTop = 0; dock.scrollLeft = 0;
+  /* 窓の中では、紙面を 0.72 倍で映す(本文の12pxの文字が約9pxになり、読める大きさ)。
+     入力中の場所が窓の中央に来るように動かす。場所が窓より横に長いとき(品目の行)は、
+     数量・単価・区分なら右端、それ以外なら左端が見えるように寄せる。
+     紙の外側が窓に入らないよう、動かす量を紙の端で止める。 */
+  const winH = dock.clientHeight;
+  const fullH = $("invoiceSheet").offsetHeight + 32;
+  if(liveOverview && !r){
+    /* デザインを選んだ直後:紙の上のほうを、左右の端まで入る大きさで映す。
+       テーマの違い(題字・帯・枠・右端の飾り)が、窓の中で見比べられるように */
+    wrap.style.transform = `scale(${W / 826})`;
+    return;
+  }
+  const Z = 0.72;
+  let x = 0, y = 0;
+  if(r){
+    const k = liveEl.dataset ? liveEl.dataset.k : "";
+    if(r.w > W / Z - 24){
+      x = (k === "price" || k === "qty" || k === "cls") ? (W - Z * (r.x + r.w + 16 + 12)) : (12 - Z * (r.x + 16));
+    } else {
+      x = W / 2 - Z * (r.x + r.w / 2 + 16);
+    }
+    y = winH / 2 - Z * (r.y + r.h / 2 + 16);
+  }
+  x = Math.min(0, Math.max(W - Z * 826, x));
+  y = Math.min(0, Math.max(winH - Z * fullH, y));
+  wrap.style.transform = `translate(${x}px,${y}px) scale(${Z})`;
+}
+document.addEventListener("focusin", e => {
+  const el = e.target;
+  if(!el.matches || !el.matches("input,textarea,select")) return;
+  clearTimeout(liveClearTimer);
+  liveEl = el;
+  liveOverview = false;
+  updateLive();
+});
+/* デザインを選んだら、入力中の場所を映すのをやめて、紙の上のほうを映す */
+$("designPickerRow").addEventListener("click", e => {
+  if(!e.target.closest(".design-swatch")) return;
+  clearTimeout(liveClearTimer);
+  liveEl = null;
+  liveOverview = true;
+  updateLive();
+});
+/* 入力欄から離れたら目印を消す。すぐ隣の欄へ移るときに一瞬消えないよう、少し待つ */
+document.addEventListener("focusout", () => {
+  clearTimeout(liveClearTimer);
+  liveClearTimer = setTimeout(() => { liveEl = null; updateLive(); }, 150);
+});
+/* スマホ:のぞき窓を押すと全体を開く。「閉じる」か Esc で戻る。 */
+let previewOpener = null;   // 全体を開いたボタン(閉じたときに、キーボード操作の位置を戻す先)
+function setPreviewOpen(on){
+  const wasOpen = document.body.classList.contains("preview-open");
+  if(on && !wasOpen){
+    const a = document.activeElement;
+    previewOpener = (a && a.id === "peekOpenBtn") ? a : null;
+    if(a && a.blur) a.blur();
+  }
+  document.body.classList.toggle("preview-open", !!on);
+  updateLive();
+  /* 開いている間は、キーボード操作の位置を「閉じる」に置く(後ろに隠れた入力欄へ行かないように) */
+  if(on && !wasOpen) $("peekTab").focus({preventScroll:true});
+  if(!on && wasOpen && previewOpener){ previewOpener.focus({preventScroll:true}); previewOpener = null; }
+}
+$("previewDock").addEventListener("click", e => {
+  if(isSideLayout() || e.target.closest("#peekTab")) return;
+  if(!document.body.classList.contains("preview-open")) setPreviewOpen(true);
+});
+$("peekTab").addEventListener("click", () => setPreviewOpen(!document.body.classList.contains("preview-open")));
+$("peekOpenBtn").addEventListener("click", () => setPreviewOpen(true));
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape" && document.body.classList.contains("preview-open")) setPreviewOpen(false);
+});
+/* iPhone などでは、キーボードが出ると画面の見えている範囲が下へずれ、上に固定した窓が
+   画面の外へ出ることがある。見えている範囲の上端に、窓を合わせ直す。 */
+if(window.visualViewport){
+  const vv = window.visualViewport;
+  const followViewport = () => {
+    /* 入力中で、画面を指で拡大していないときだけ合わせる(拡大中に窓が動き回らないように) */
+    const typing = !!liveEl && !isSideLayout() && Math.abs(vv.scale - 1) < 0.01 && vv.offsetTop > 0;
+    $("previewDock").style.top = typing ? vv.offsetTop + "px" : "";
+  };
+  vv.addEventListener("scroll", followViewport);
+  vv.addEventListener("resize", followViewport);
+}
+/* 請求書が紙1枚(A4=高さ1123px)に収まらない長さのとき、シートに data-long の印を付ける。
+   テーマの「紙の下端の飾り」(舞台裏の右下の帯・緞帳の下の帯)は、印刷時に各ページの
+   下端へ置く仕組みなので、2枚以上になると、1枚目の下端まで来た備考などの文字と
+   重なるおそれがある。そこで長い請求書では、印刷時だけ下端の飾りを出さない
+   (CSSの @media print 側で data-long を見て切り替える)。
+   高さは「最後の要素の下端+下の余白56px」で測る。シートには min-height があり、
+   シート自身の高さでは短い請求書と区別できないため。
+   最後の要素は、いつも末尾の目印 inv-pg-bottom(画面では高さ0)で、その位置が本文の下端になる。
+   同じ data-long の印は、各ページ(1枚目も含む)の上下に余白を入れる切り替えにも使う。
+
+   境目は 1121px(これを超えたら「長い」)。A4の紙は 297mm=約1122.5px だが、
+   実際に Chrome で PDF にして確かめると、ここで測った高さが 1115px の請求書は1枚に
+   収まり、1122px の請求書はすでに2枚目へこぼれていた。そこで 1122px 以上を長いとみなす。
+   これより手前に寄せすぎると、本当は1枚に収まる請求書が2枚に分かれてしまう。
+
+   印刷用の表示に切り替わった後は測り直さない。切り替わると末尾の目印が
+   「表の脚」になって位置が変わり、境目付近で判定が入れ替わるおそれがあるため。 */
+function markLongSheet(){
+  if(window.matchMedia && window.matchMedia("print").matches) return;
+  const sheet = $("invoiceSheet");
+  const last = sheet.lastElementChild;
+  if(!last) return;
+  const contentHeight = last.offsetTop + last.offsetHeight + 56;
+  sheet.toggleAttribute("data-long", contentHeight > 1121);
+}
+window.addEventListener("resize", () => {
+  /* 画面が広がって左右分割に変わったら、スマホ用の「全体を開いた」状態は解く */
+  if(isSideLayout()) document.body.classList.remove("preview-open");
+  scaleSheet();
+});
+/* プレビュー枠は overflow:hidden で、高さを「実測値×縮小率」で決めている。
+   明朝体などのWebフォントが後から効くと行の高さが変わるため、読み込み前に
+   測ってしまうと下端が見切れる。フォント確定後にもう一度測り直す。 */
+if(document.fonts && document.fonts.ready){
+  document.fonts.ready.then(() => scaleSheet()).catch(() => {});
+}
+
+/* ---------- submission method (step 5) ---------- */
+/* ---------- mail draft(一般用) ----------
+   mailto: は仕様上「添付ファイル」を指定できないため、PDFは必ず手動添付になる。
+   一般用では、提出先のメールアドレスをこのツールは知らない。宛先は空欄にして、
+   利用者に入れてもらう。ミサキカクのメールアドレスは、一般用には一切入れない。 */
+function mailSubject(){
+  const myName = $("fromName").value.trim();
+  const title = perfTitle();
+  return `請求書送付のご連絡${title ? "(" + title + ")" : ""} ${myName || "[お名前]"}`;
+}
+/* 件名欄から「公演名」だけを取り出す。
+   件名は「「ミサキカク毎週公演」出演料の件」のように、公演名＋用件で
+   構成されている。メール本文の「公演名：」にこれをそのまま入れると
+   「公演名：「ミサキカク毎週公演」出演料の件」と用件まで混ざってしまうため、
+   かぎ括弧の中身を優先で拾い、無ければ末尾の「〜の件」を落とす。 */
+function perfTitle(){
+  const s = $("subject").value.trim();
+  if(!s) return "";
+  const m = s.match(/「([^」]+)」/);
+  if(m) return m[1].trim();
+  return s.replace(/\s*出演料の件$/, "").replace(/\s*の件$/, "").trim();
+}
+function mailBody(){
+  const toName   = $("toName").value.trim();
+  const myName   = $("fromName").value.trim();
+  const perfJp   = perfDateJp();
+  const perfFull = $("perfDate").value ? (() => {
+    const d = parseYmd($("perfDate").value);
+    return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+  })() : "";
+  const title    = perfTitle();
+  const c        = calc();
+  const due      = $("dueDate").value ? (() => {
+    const d = parseYmd($("dueDate").value);
+    return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+  })() : "";
+
+  const greetName = toName || "ご担当者様";
+  const L = [];
+  L.push(greetName, "");
+  L.push(`お世話になっております。${myName || "[お名前]"}です。`);
+  L.push(`${perfJp ? perfJp + "公演" : "下記公演"}の請求書をお送りいたします。`, "");
+  /* 未入力の項目は「（未入力）」と書いて送るより、行ごと省いたほうが失礼にならない。
+     未入力であること自体は、STEP5の画面上で警告して気づいてもらう。 */
+  if(perfFull) L.push(`出演日：${perfFull}`);
+  if(title)    L.push(`公演名：${title}`);
+  if(c.due > 0) L.push(`ご請求金額：${yen(c.due)}`);
+  if(due)       L.push(`お支払期限：${due}`);
+  L.push("", "請求書を添付しております。", "ご確認のほど、よろしくお願いいたします。");
+  const sign = [myName, $("fromMail").value.trim(), $("fromTel").value.trim()].filter(Boolean);
+  if(sign.length) L.push("", "――――――――――", ...sign);
+  return L.join("\r\n");
+}
+function mailTo(){ return ""; }   // 一般用:宛先は利用者が自分で入れる
+function openMailApp(){
+  const url = `mailto:${encodeURIComponent(mailTo())}`
+    + `?subject=${encodeURIComponent(mailSubject())}`
+    + `&body=${encodeURIComponent(mailBody())}`;
+  window.location.href = url;
+}
+function openGmail(){
+  const url = "https://mail.google.com/mail/?view=cm&fs=1"
+    + `&to=${encodeURIComponent(mailTo())}`
+    + `&su=${encodeURIComponent(mailSubject())}`
+    + `&body=${encodeURIComponent(mailBody())}`;
+  window.open(url, "_blank", "noopener");
+}
+async function copyMailText(){
+  const text = [
+    `宛先：${mailTo() || "（提出先のメールアドレス）"}`,
+    `件名：${mailSubject()}`,
+    "",
+    mailBody()
+  ].join("\r\n");
+  try{
+    await navigator.clipboard.writeText(text);
+    return true;
+  }catch(e){
+    // クリップボードAPIが使えない環境(古いSafari・非HTTPS)向けのフォールバック
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try{ ok = document.execCommand("copy"); }catch(_){}
+    ta.remove();
+    return ok;
+  }
+}
+/* 入力のたびに submitArea は作り直されるので、メッセージは変数に保持して再描画時に復元する */
+let mailToastMsg = "";
+function setMailToast(msg){
+  mailToastMsg = msg;
+  const t = $("mailToast");
+  if(t) t.textContent = msg;
+}
+function mailActionsHtml(){
+  const c = calc();
+  /* 消費税の扱いを選ぶまでは金額が出ていないので、下書きを作らせない */
+  if(c.needTax){
+    return `
+    <div class="sb-attach" style="border-color:var(--shu);color:var(--shu)">
+      <span>⚠️</span>
+      <span><b>「消費税の扱い」がまだ選ばれていません。</b>手順三に戻って選ぶと、メールの下書きを作れるようになります。</span>
+    </div>`;
+  }
+  /* 立替精算の行があるとき:レシートの出し方は相手先しだいなので、確認を促す */
+  const receiptHtml = c.tadv !== 0 ? `
+    <div class="sb-attach" style="border-color:var(--shu);color:var(--shu)">
+      <span>🧾</span>
+      <span><b>立替精算があります。</b>レシート・領収証をどう出すか(メールに添付する、原本を渡す、など)は、相手先に確認してください。</span>
+    </div>` : "";
+  return `
+    <div class="sb-attach">
+      <span>📎</span>
+      <span><b>先にPDFを保存してから</b>ボタンを押してください。メールの下書きは自動で作れますが、<b>宛先の入力とPDFの添付は手作業</b>になります。</span>
+    </div>${receiptHtml}
+    <div class="sb-actions">
+      <button type="button" class="sb-btn primary" data-mail="app">✉️ メールの下書きを作る</button>
+      <button type="button" class="sb-btn sub" data-mail="gmail">Gmailで開く</button>
+      <button type="button" class="sb-btn sub" data-mail="copy">📋 本文をコピー</button>
+    </div>
+    <div class="sb-toast" id="mailToast">${esc(mailToastMsg)}</div>`;
+}
+function renderSubmitBox(){
+  const box = $("submitArea");
+  box.className = "submitbox neutral";
+  box.innerHTML = `
+    <div class="sb-lead">提出のしかたは、相手先の案内に従ってください。</div>
+    <div class="sb-why" style="margin-bottom:14px">メールで送る、専用のフォームから出す、郵送するなど、出し方は相手先によって違います。メールで送る場合は、下のボタンで下書きを作れます。<b>宛先のメールアドレスは、ご自身で入力してください。</b></div>
+    ${mailActionsHtml()}`;
+}
+/* ボタンは renderSubmitBox のたびに作り直されるので、イベントは委譲で1回だけ登録する */
+$("submitArea").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-mail]");
+  if(!btn) return;
+  if(btn.dataset.mail === "app"){
+    setMailToast("メールアプリを開いています…　開かない場合は「Gmailで開く」か「本文をコピー」をお使いください。");
+    openMailApp();
+  } else if(btn.dataset.mail === "gmail"){
+    openGmail();
+    setMailToast("Gmailの作成画面を新しいタブで開きました。PDFの添付をお忘れなく。");
+  } else if(btn.dataset.mail === "copy"){
+    const ok = await copyMailText();
+    setMailToast(ok ? "宛先・件名・本文をコピーしました。メールに貼り付けてください。"
+                    : "コピーできませんでした。お使いの環境では手入力をお願いします。");
+  }
+});
+
+/* ---------- master update ---------- */
+function updateAll(){
+  const c = calc();
+  document.body.classList.toggle("need-tax", !!c.needTax);
+  renderCalc(c);
+  renderSheet(c);
+  updateRail(c);
+  renderSubmitBox();
+  scaleSheet();
+}
+document.querySelectorAll("input,textarea,select").forEach(el=>{
+  el.addEventListener("input", ()=>updateAll());
+});
+document.querySelectorAll('input[name="taxMode"], #withholdChk').forEach(el=>{
+  el.addEventListener("change", ()=>updateAll());
+});
+
+/* ---------- output ---------- */
+function buildFileBaseName(){
+  const c = calc();
+  /* ファイル名の日付は「出演日」を使う。受け取る側(主催者)は公演ごとに
+     整理するので、発行日(作成した日)より出演日のほうが並べ替え・検索に役立つ。
+     出演日は「推奨」の任意項目なので、未入力のときだけ発行日で代用する。 */
+  const rawDate = $("perfDate").value || $("issueDate").value || ymd(new Date());
+  const dateStr = rawDate.replace(/-/g,"");
+  const name = ($("fromName").value || "名前未入力").replace(/[\\/:*?"<>|]/g,"").trim() || "名前未入力";
+  const amount = Math.round(c.due);
+  /* 先頭に「請求書」を付ける。受け取る側がフォルダ内で種類を一目で判別でき、
+     ファイル名で検索・並べ替えもしやすくなる(メール件名に「請求書」を入れて
+     いるのと同じ狙い)。 */
+  return `請求書_${dateStr}_${name}_${amount}`;
+}
+
+/* PNG保存に必要なライブラリは、PNGを押すまで読み込まない。
+   版を固定し、SRIで改ざんを検知する。オフラインでもPDF保存は常に利用できる。 */
+const HTML2CANVAS_URL = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+const HTML2CANVAS_SRI = "sha512-BNaRQnYJYiPSqHHDb58B0yaPfCu+Wgds8Gp/gU33kqBtgNS4tSPHuGibyoeqMV/TJlSKda6FXzoEyYGjTe+vXA==";
+let html2canvasLoader = null;
+function loadHtml2Canvas(){
+  if(typeof html2canvas === "function") return Promise.resolve(html2canvas);
+  if(html2canvasLoader) return html2canvasLoader;
+  html2canvasLoader = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = HTML2CANVAS_URL;
+    script.integrity = HTML2CANVAS_SRI;
+    script.crossOrigin = "anonymous";
+    script.referrerPolicy = "no-referrer";
+    script.onload = () => typeof html2canvas === "function"
+      ? resolve(html2canvas)
+      : reject(new Error("PNG保存ライブラリを読み込めませんでした。"));
+    script.onerror = () => reject(new Error("PNG保存ライブラリを読み込めませんでした。ネット接続をご確認ください。"));
+    document.head.appendChild(script);
+  }).catch(e => { html2canvasLoader = null; throw e; });
+  return html2canvasLoader;
+}
+
+/* 一般用:消費税の扱いを選ぶまでは、金額の入っていない請求書を出させない。
+   選ぶ欄まで画面を送り、何が足りないかを伝える。 */
+function needTaxStop(){
+  if(!calc().needTax) return false;
+  alert("「消費税の扱い」がまだ選ばれていません。\n手順三で、税込・税抜・記載しない のどれかを選んでください。");
+  $("taxNeed").scrollIntoView({block:"center"});
+  return true;
+}
+$("pngBtn").addEventListener("click", async () => {
+  if(needTaxStop()) return;
+  const btn = $("pngBtn");
+  btn.disabled = true; btn.textContent = "作成中…";
+  /* 親に transform:scale() が掛かったまま撮ると環境によって欠けるので、
+     撮影中だけ等倍に戻し、終わったら元に戻す */
+  const scaler = $("sheetScaler");
+  const keep = {transform:scaler.style.transform, height:scaler.style.height};
+  scaler.style.transform = "none";
+  scaler.style.height = "auto";
+  /* スマホののぞき窓は、紙面を transform で動かして拡大・縮小している。
+     これも撮影中だけ止める(CSSの body.capturing を参照)。 */
+  document.body.classList.add("capturing");
+  try{
+    const capture = await loadHtml2Canvas();
+    const canvas = await capture($("invoiceSheet"), {
+      /* backgroundColor はキャンバスの下地。テーマで紙色が変わるため、
+         実際に適用されている紙色を読み取って渡す(読めなければ白)。
+         これで、万一シート自身の背景描画が抜けても黒くはならない。 */
+      scale:2,
+      backgroundColor:(getComputedStyle($("invoiceSheet")).backgroundColor || "#ffffff"),
+      useCORS:true,
+      width:794, windowWidth:794,
+      scrollX:0, scrollY:-window.scrollY
+    });
+    const filename = `${buildFileBaseName()}.png`;
+    /* toDataURL()+<a download> は iOS Safari では保存が完了しないことがある
+       (data: URLのダウンロードに未対応。data: のまま止まって見える)。
+       Blob化してから、Web Share APIが使える環境ではその場で共有シートを出し、
+       使えない環境では新しいタブに開いて「長押しで保存」してもらう。 */
+    const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+    if(!blob) throw new Error("blob作成に失敗");
+
+    const file = new File([blob], filename, {type:"image/png"});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      try{
+        await navigator.share({files:[file], title:filename});
+      }catch(shareErr){
+        if(shareErr.name !== "AbortError") throw shareErr; // ユーザーが共有をキャンセルしただけなら何もしない
+      }
+    } else if("download" in document.createElement("a") && !/iP(hone|ad|od)/.test(navigator.userAgent)){
+      /* Blob URLはPC/Androidの主要ブラウザなら download 属性で確実に保存できる */
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.download = filename;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } else {
+      /* Web Share非対応のiOS Safari(古いバージョン)向けフォールバック:
+         新しいタブに画像を開き、長押しで保存してもらう */
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      alert("画像を新しいタブで開きました。画像を長押しして「写真に追加」を選んで保存してください。");
+    }
+  }catch(e){
+    alert(e.message || "画像の作成に失敗しました。もう一度お試しください。");
+  }finally{
+    document.body.classList.remove("capturing");
+    scaler.style.transform = keep.transform;
+    scaler.style.height = keep.height;
+    scaleSheet();
+    btn.disabled = false; btn.textContent = "🖼 画像で保存(PNG)";
+  }
+});
+
+/* 印刷直前だけタブのタイトルをファイル名にする(PDF保存時の既定ファイル名になる)。
+   ここには2つのタイミング問題がある:
+   ①"afterprint"はスマホ(特にiOS Safari)では印刷シートを開いた直後に発火してしまい、
+     実際に「保存」を押す前にタイトルが元に戻ってしまうことがある
+     → afterprintには頼らず、「次に入力を触ったとき」に戻す。
+   ②document.titleを変更した直後にwindow.print()を呼ぶと、Android Chromeでは
+     ブラウザ側のタブ情報がまだ更新されておらず、印刷ダイアログに
+     古いタイトルのまま渡ってしまうことがある(iOS Safariでも起こりうる)
+     → 変更してから1フレーム待ってから印刷を呼ぶ。 */
+const originalTitle = document.title;
+let printTitleActive = false;
+/* iOS Safariかどうか。iPadOSはUAがMacを名乗るため、タッチ対応も併せて見る。 */
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function restorePrintTitle(){
+  if(printTitleActive){ document.title = originalTitle; printTitleActive = false; }
+}
+$("printBtn").addEventListener("click", () => {
+  if(needTaxStop()) return;
+  document.title = buildFileBaseName();
+  printTitleActive = true;
+  /* 印刷の直前に「紙1枚に収まるか」を測り直す。入力後に新しい文字のフォントが
+     読み込まれて行の折り返しが変わると、入力時の判定が古くなっていることがある。 */
+  markLongSheet();
+  /* rAF一回分だと端末によっては足りないことがあるため、
+     rAFで描画を1回はさんだ上にごく短いsetTimeoutも重ねて余裕を持たせる */
+  requestAnimationFrame(() => setTimeout(() => window.print(), 60));
+});
+/* ボタンを使わず Ctrl+P などで印刷された場合も、同じ測り直しをする。
+   タイトルの差し替え・復帰の仕組みには触れない(測るだけ)。
+   この時点ですでに印刷用の表示に切り替わっているブラウザでは測り直さず、
+   最後に入力したときの判定をそのまま使う(markLongSheet の説明を参照)。 */
+window.addEventListener("beforeprint", markLongSheet);
+/* 復帰のきっかけを3つ用意する。1つだけだとタブ名がファイル名のまま残ってしまう。
+   ①afterprint:PC/Androidでは印刷ダイアログを閉じた後に発火するので安全。
+     ただしiOS Safariでは「保存」を押す前に発火してしまい、ファイル名が
+     元に戻ってしまうため、iOSでは使わない。
+   ②画面のタップ・クリック:印刷ダイアログやiOSの共有シートはブラウザ側の
+     オーバーレイなので、そこでの操作はページに届かない。つまりページが
+     タップされた時点で保存は完了しており、iOSでも安全に戻せる。
+   ③入力:従来からの保険。 */
+if(!IS_IOS){
+  window.addEventListener("afterprint", restorePrintTitle);
+}
+document.addEventListener("pointerdown", restorePrintTitle, {capture:true});
+document.addEventListener("input", restorePrintTitle, {capture:true});
+
+/* ---------- 発行者情報の端末保存(localStorage) ----------
+   口座情報を含むため、初期状態では保存しない。保存を明示的に選んだ場合だけ
+   この端末・このブラウザに保存する。 */
+/* sealChar(角印に入れる文字)は名前の一部なので、発行者情報と同じ扱いにする
+   (保存を選んだときだけ保存し、「保存内容を削除」で一緒に消える)。 */
+const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankType","bankHolder","sealChar"];
+const ISSUER_STORAGE_KEY = "invoiceTool_issuerInfo_v1";
+function hasSavedIssuerInfo(){
+  try{ return !!localStorage.getItem(ISSUER_STORAGE_KEY); }catch(e){ return false; }
+}
+function updateIssuerStorageControls(){
+  const exists = hasSavedIssuerInfo();
+  $("loadSavedBtn").hidden = !exists;
+  $("clearSavedBtn").hidden = !exists;
+}
+
+function saveIssuerInfo(){
+  if(!$("saveIssuerChk").checked) return;
+  try{
+    const data = {};
+    ISSUER_FIELDS.forEach(id => { data[id] = $(id).value; });
+    localStorage.setItem(ISSUER_STORAGE_KEY, JSON.stringify(data));
+    updateIssuerStorageControls();
+  }catch(e){ /* プライベートブラウジング等で保存できない場合は何もしない */ }
+}
+function loadIssuerInfo(){
+  try{
+    const raw = localStorage.getItem(ISSUER_STORAGE_KEY);
+    if(!raw) return false;
+    const data = JSON.parse(raw);
+    ISSUER_FIELDS.forEach(id => { if(data[id]) $(id).value = data[id]; });
+    return true;
+  }catch(e){ return false; }
+}
+ISSUER_FIELDS.forEach(id => {
+  $(id).addEventListener("input", saveIssuerInfo);
+});
+/* 角印の入力欄は、入力を終えた時点で、実際に使う文字だけに整える
+   (5文字まで。区切りの空白は半角1つにそろえる)。変換の途中では触らない
+   (日本語入力は、確定前の文字数が確定後より多くなることがあるため)。 */
+$("sealChar").addEventListener("change", () => {
+  const ch = sealParts().text;
+  if($("sealChar").value !== ch){
+    $("sealChar").value = ch;
+    saveIssuerInfo();
+    updateAll();
+  }
+});
+$("saveIssuerChk").addEventListener("change", () => {
+  if($("saveIssuerChk").checked){
+    saveIssuerInfo();
+  } else {
+    try{ localStorage.removeItem(ISSUER_STORAGE_KEY); }catch(e){}
+    updateIssuerStorageControls();
+  }
+});
+$("loadSavedBtn").addEventListener("click", () => {
+  if(loadIssuerInfo()){
+    $("saveIssuerChk").checked = true;
+    updateAll();
+  }
+});
+$("clearSavedBtn").addEventListener("click", () => {
+  if(!confirm("この端末に保存されている「あなたの情報」を削除します。よろしいですか?")) return;
+  try{ localStorage.removeItem(ISSUER_STORAGE_KEY); }catch(e){}
+  ISSUER_FIELDS.forEach(id => { $(id).value = ""; });
+  $("saveIssuerChk").checked = false;
+  updateIssuerStorageControls();
+  updateAll();
+});
+
+/* ---------- boot ---------- */
+updateIssuerStorageControls();
+renderItems();
+updateAll();
+setTimeout(scaleSheet, 300); // after fonts settle
+// スマホでページを戻る/進むで復元された(bfcache)ときも、
+// 実際の入力欄の値でプレビューを必ず作り直す
+window.addEventListener("pageshow", (e) => { if(e.persisted) updateAll(); });
+})();
+</script>
+</body>
+</html>

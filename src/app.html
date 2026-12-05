@@ -3051,6 +3051,27 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
 function restorePrintTitle(){
   if(printTitleActive){ document.title = originalTitle; printTitleActive = false; }
 }
+/* 印刷のあいだだけ、ページをいちばん上へ戻す。
+   紙の下端の飾り(木漏れ日の縁の枠、舞台裏の右下の帯、緞帳の下の帯など)は、印刷時に
+   position:fixed で紙の端に置いている。ところが Chrome は、ページを下へ送った状態で
+   印刷すると、fixed の飾りを「送った分だけ上」にずらして描く。手順四・五まで送ってから
+   保存すると、下端の飾りが紙の外へ出て消えていた(2026-12-05 に本物の印刷画面で確認)。
+   そこで印刷の直前に先頭へ戻し、印刷画面を閉じたら元の位置へ戻す。
+   behavior:"instant" は、なめらかに動かす指定があっても一瞬で動かすため。
+   iOS では行わない。iOS は印刷画面を閉じた合図(afterprint)が当てにならず、元の位置へ
+   戻すきっかけが「次に画面を触ったとき」になって、触った瞬間に画面が飛ぶため。
+   iOS で同じずれが起きるかどうかは確かめていない。 */
+let printScrollY = null;
+function scrollTopForPrint(){
+  if(IS_IOS) return;
+  if(printScrollY === null) printScrollY = window.scrollY;
+  window.scrollTo({top:0, left:0, behavior:"instant"});
+}
+function restorePrintScroll(){
+  if(printScrollY === null) return;
+  const y = printScrollY; printScrollY = null;
+  window.scrollTo({top:y, left:0, behavior:"instant"});
+}
 $("printBtn").addEventListener("click", () => {
 /* @@if general */
   if(needTaxStop()) return;
@@ -3060,6 +3081,7 @@ $("printBtn").addEventListener("click", () => {
   /* 印刷の直前に「紙1枚に収まるか」を測り直す。入力後に新しい文字のフォントが
      読み込まれて行の折り返しが変わると、入力時の判定が古くなっていることがある。 */
   markLongSheet();
+  scrollTopForPrint();
   /* rAF一回分だと端末によっては足りないことがあるため、
      rAFで描画を1回はさんだ上にごく短いsetTimeoutも重ねて余裕を持たせる */
   requestAnimationFrame(() => setTimeout(() => window.print(), 60));
@@ -3069,6 +3091,8 @@ $("printBtn").addEventListener("click", () => {
    この時点ですでに印刷用の表示に切り替わっているブラウザでは測り直さず、
    最後に入力したときの判定をそのまま使う(markLongSheet の説明を参照)。 */
 window.addEventListener("beforeprint", markLongSheet);
+/* Ctrl+P などで印刷された場合も、ページを先頭へ戻す(理由は scrollTopForPrint の説明を参照) */
+window.addEventListener("beforeprint", scrollTopForPrint);
 /* 復帰のきっかけを3つ用意する。1つだけだとタブ名がファイル名のまま残ってしまう。
    ①afterprint:PC/Androidでは印刷ダイアログを閉じた後に発火するので安全。
      ただしiOS Safariでは「保存」を押す前に発火してしまい、ファイル名が
@@ -3079,9 +3103,13 @@ window.addEventListener("beforeprint", markLongSheet);
    ③入力:従来からの保険。 */
 if(!IS_IOS){
   window.addEventListener("afterprint", restorePrintTitle);
+  window.addEventListener("afterprint", restorePrintScroll);
 }
 document.addEventListener("pointerdown", restorePrintTitle, {capture:true});
 document.addEventListener("input", restorePrintTitle, {capture:true});
+/* 送り位置も同じきっかけで戻す(afterprint が出なかった場合の保険) */
+document.addEventListener("pointerdown", restorePrintScroll, {capture:true});
+document.addEventListener("input", restorePrintScroll, {capture:true});
 
 /* ---------- 発行者情報の端末保存(localStorage) ----------
    口座情報を含むため、初期状態では保存しない。保存を明示的に選んだ場合だけ

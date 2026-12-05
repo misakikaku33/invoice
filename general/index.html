@@ -1296,6 +1296,10 @@ header.top h1 .edition{
   font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.08em;
   background:var(--ink);color:#fff;
 }
+/* 入力欄と短い選択欄を横に並べる行(口座種別+口座番号、宛名+敬称) */
+.field .pick-row{display:flex;gap:8px;align-items:stretch}
+.field .pick-row input{flex:1;min-width:0}
+.field .pick-row select{flex:none;width:auto;min-width:84px}
 /* 手順一の「この端末に保存する」の箱。保存前は点線の箱、保存中は緑の箱 */
 .save-box{border:1.5px dashed var(--line);border-radius:10px;padding:10px 14px;margin:0 0 16px;background:#fff}
 .save-box[hidden]{display:none}
@@ -1418,7 +1422,12 @@ header.top h1 .edition{
       <input type="text" id="bankBranch" aria-label="支店名" placeholder="支店名(例:渋谷支店)">
     </div>
     <div class="grid2" style="margin-top:8px">
-      <input type="text" id="bankType" aria-label="種別・口座番号" placeholder="種別・口座番号(例:普通 1234567)">
+      <!-- 口座の種別は選択制(2026-12-05、岬さんの判断。初期値は普通)。口座番号の入力欄の id が bankType なのは、
+           種別と番号を1つの欄に書いていた頃の名残(保存内容の項目名と合わせるため、変えていない) -->
+      <div class="pick-row">
+        <select id="bankKind" aria-label="口座種別"><option value="普通" selected>普通</option><option value="当座">当座</option></select>
+        <input type="text" id="bankType" aria-label="口座番号" placeholder="口座番号(例:1234567)">
+      </div>
       <input type="text" id="bankHolder" aria-label="口座名義カナ" placeholder="口座名義カナ(例:ミサキ ハナコ)">
     </div>
     <div class="hint">口座名義は通帳・アプリに表示される<b>カタカナ表記そのまま</b>を書きます。1文字違うと振込エラーになることがあります。</div>
@@ -1432,14 +1441,19 @@ header.top h1 .edition{
 
   <div class="field">
     <label for="toName">宛名<span class="req">必須</span></label>
-    <input type="text" id="toName" placeholder="例:株式会社◯◯ 御中">
+    <!-- 敬称は選択制(2026-12-05、岬さんの判断。初期値は御中) -->
+    <div class="pick-row">
+      <input type="text" id="toName" placeholder="例:株式会社◯◯">
+      <select id="toHonorific" aria-label="敬称"><option value="御中" selected>御中</option><option value="様">様</option></select>
+    </div>
+    <div class="hint">敬称は右で選びます。会社・団体は「御中」、個人は「様」です。</div>
   </div>
 
   <details class="guide">
     <summary>「御中」と「様」の使い分け</summary>
     <p><b>会社・団体宛て → 御中</b>(例:株式会社◯◯ 御中)</p>
-    <p><b>個人・担当者宛て → 様</b>(例:株式会社◯◯ 平野様)</p>
-    <p>迷ったら団体名+御中で問題ありません。両方つける(御中様)のはNGです。</p>
+    <p><b>個人・担当者宛て → 様</b>(例:宛名に「株式会社◯◯ 平野」と書いて「様」を選ぶ)</p>
+    <p>迷ったら団体名+御中で問題ありません。両方つける(御中様)のはNGです。宛名の欄に「御中」「様」まで書いた場合は、自動で右の選択に移します。</p>
   </details>
 
   <div class="field">
@@ -2129,7 +2143,11 @@ function renderSheet(c){
 
   const bankParts = [];
   if($("bankName").value || $("bankBranch").value) bankParts.push([esc($("bankName").value), esc($("bankBranch").value)].filter(Boolean).join("　"));
-  if($("bankType").value) bankParts.push(esc($("bankType").value));
+  /* 口座番号の前に、選んだ種別を付ける。ただし欄に数字と空白以外の文字があるとき
+     (「貯蓄 1234567」、ゆうちょ銀行の「12340-1234567」など、自分で種別や記号まで書いた場合)は、
+     書いてあるとおりに出す(「普通 貯蓄 1234567」のような食い違いを出さないため)。 */
+  const bankNo = $("bankType").value.trim();
+  if(bankNo) bankParts.push(esc(/^[0-9０-９\s]+$/.test(bankNo) ? $("bankKind").value + " " + bankNo : bankNo));
   if($("bankHolder").value) bankParts.push("口座名義:" + esc($("bankHolder").value));
 
   /* 角印は「透かしと落款」を選んでいて、文字が入力されているときだけ出す。
@@ -2157,7 +2175,7 @@ function renderSheet(c){
     <div class="inv-title">${titleTagOpen}請　求　書${titleTagClose}</div>
     <div class="inv-cols">
       <div class="inv-to">
-        <div class="to-name">${esc($("toName").value)||"（宛名を入力してください）"}</div>
+        <div class="to-name">${esc(toNameFull())||"（宛名を入力してください）"}</div>
         ${$("toAddr").value ? '<div class="to-addr">'+esc($("toAddr").value)+'</div>' : ''}
       </div>
       <div class="inv-from">
@@ -2192,7 +2210,7 @@ function renderSheet(c){
 /* ---------- progress rail ---------- */
 function updateRail(c){
   const s1 = $("fromName").value && $("bankName").value && $("bankType").value && $("bankHolder").value;
-  const s2 = !!$("toName").value;
+  const s2 = !!$("toName").value.trim();
   /* 一般用:消費税の扱いを選ぶまで金額が出ないので、③の完了は「品目に内容と金額が入っているか」で見る */
   const s3 = items.some(it => it.desc) && items.some(it => (lineAmount(it) || 0) > 0);
   const s4 = s1 && s2 && s3 && !c.needTax;
@@ -2255,17 +2273,17 @@ const LIVE_MAP = {
   fromName:".from-name", fromAddr:".inv-from", fromTel:".inv-from", fromMail:".inv-from", fromInvoiceNo:".inv-from",
   toName:".to-name", toAddr:".to-addr", subject:".inv-subject",
   perfDate:".inv-meta", issueDate:".inv-meta", invNo:".inv-meta", dueDate:".inv-meta",
-  bankName:".inv-bank", bankBranch:".inv-bank", bankType:".inv-bank", bankHolder:".inv-bank",
+  bankName:".inv-bank", bankBranch:".inv-bank", bankKind:".inv-bank", bankType:".inv-bank", bankHolder:".inv-bank", toHonorific:".to-name",
   notes:".inv-notes", greetMsg:".inv-greetmsg", withholdChk:"table.inv-totals", sealChar:".inv-seal"
 };
 /* まだ空欄で、紙面にその場所がないときに、代わりに示す場所(入る位置のすぐ近く) */
 const LIVE_FALLBACK = {
   subject:".inv-greeting", toAddr:".to-name", notes:".inv-summary-area", greetMsg:".inv-summary-area", sealChar:".from-name",
-  bankName:".inv-summary-area", bankBranch:".inv-summary-area", bankType:".inv-summary-area", bankHolder:".inv-summary-area"
+  bankName:".inv-summary-area", bankBranch:".inv-summary-area", bankKind:".inv-summary-area", bankType:".inv-summary-area", bankHolder:".inv-summary-area"
 };
 /* 代わりの場所のうち、左から何割だけを示すか。振込先は、合計欄の左どなり(横幅の45%)に入るので、
    空欄のうちは、その入る場所だけを囲む(行全体を囲むと、合計欄を指しているように見える) */
-const LIVE_FALLBACK_W = {bankName:.45, bankBranch:.45, bankType:.45, bankHolder:.45};
+const LIVE_FALLBACK_W = {bankName:.45, bankBranch:.45, bankKind:.45, bankType:.45, bankHolder:.45};
 let liveFracW = 1;
 function liveTarget(el){
   liveFracW = 1;
@@ -2479,8 +2497,29 @@ function perfTitle(){
   if(m) return m[1].trim();
   return s.replace(/\s*出演料の件$/, "").replace(/\s*の件$/, "").trim();
 }
+/* 請求書とメールに出す宛名(敬称つき)。
+   一般用は、宛名の欄の文字に、選んだ敬称(御中・様)を付ける。宛名が空なら空のまま。
+   ミサキカク用は、宛名が「ミサキカク 御中」に固定なので、そのまま返す。 */
+function toNameFull(){
+  const n = $("toName").value.trim();
+  return n ? n + " " + $("toHonorific").value : "";
+}
+/* 宛名の欄に「御中」「様」まで書いた場合は、欄から取りのぞいて、敬称の選択に移す
+   (「株式会社◯◯ 御中 御中」のような二重を防ぐ)。入力を終えた時点で行う。 */
+/* 移すのは1回だけ。「御中」は、前に空白がなくても移す(「株式会社A御中」)。
+   「様」は、前に空白があるときだけ移す(「平野 様」)。空白なしの「様」まで移すと、
+   「神様」のように様で終わる名前を書けなくなるため(Codex の指摘)。 */
+function normalizeToName(){
+  const el = $("toName");
+  const m = el.value.match(/^(.*?)(?:\s*(御中)|\s+(様))\s*$/);
+  if(!m || !m[1].trim()) return false;
+  el.value = m[1].trim();
+  $("toHonorific").value = m[2] || m[3];
+  return true;
+}
+$("toName").addEventListener("change", () => { if(normalizeToName()) updateAll(); });
 function mailBody(){
-  const toName   = $("toName").value.trim();
+  const toName   = toNameFull();
   const myName   = $("fromName").value.trim();
   const perfJp   = perfDateJp();
   const perfFull = $("perfDate").value ? (() => {
@@ -2822,7 +2861,22 @@ document.addEventListener("input", restorePrintScroll, {capture:true});
    画面に出さず、「保存をやめて削除」ボタンから、確認のうえでやめる。 */
 /* sealChar(角印に入れる文字)は名前の一部なので、発行者情報と同じ扱いにする
    (保存を選んだときだけ保存し、「保存をやめて削除」で一緒に消える)。 */
-const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankType","bankHolder","sealChar"];
+const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankKind","bankType","bankHolder","sealChar"];
+/* 口座番号の欄(bankType)が「普通 1234567」「当座 123」のように種別から始まっていたら、
+   種別を選択欄(bankKind)へ移し、欄には番号だけを残す。
+   種別と番号を1つの欄に書いていた頃の保存内容と、くせで種別まで打った場合のため。
+   種別が読み取れない内容は、そのまま残す(消さない)。移したら true。 */
+function normalizeBankType(){
+  const el = $("bankType");
+  const m = el.value.match(/^[\s\u3000]*(普通|当座)(?:預金)?[\s\u3000・:：/／-]*(.*)$/);
+  if(!m) return false;
+  $("bankKind").value = m[1];
+  el.value = m[2].trim();
+  return true;
+}
+$("bankType").addEventListener("change", () => {
+  if(normalizeBankType()){ saveIssuerInfo(); updateAll(); }
+});
 const ISSUER_STORAGE_KEY = "invoiceTool_issuerInfo_v1";
 function hasSavedIssuerInfo(){
   try{ return !!localStorage.getItem(ISSUER_STORAGE_KEY); }catch(e){ return false; }
@@ -2853,6 +2907,9 @@ function loadIssuerInfo(){
     const data = JSON.parse(raw);
     if(!data || typeof data !== "object" || Array.isArray(data)) return false;
     ISSUER_FIELDS.forEach(id => { if(typeof data[id] === "string" && data[id]) $(id).value = data[id]; });
+    /* 選択欄にない種別が入っていたら、初期値の「普通」に戻す */
+    if(!$("bankKind").value) $("bankKind").value = "普通";
+    normalizeBankType();
     return true;
   }catch(e){ return false; }
 }
@@ -2874,7 +2931,8 @@ $("saveIssuerChk").addEventListener("change", () => {
   if(!$("saveIssuerChk").checked){ updateIssuerStorageControls(); return; }
   /* 入力欄がすべて空で、すでに保存内容がある場合は、空で上書きせず、保存内容を入れる。
      ふつうは開いたときに自動で入っているので起きないが、別のタブで保存した直後などの備え。 */
-  const allEmpty = ISSUER_FIELDS.every(id => !$(id).value);
+  /* 口座種別(bankKind)はいつも値があるので、空かどうかの判定からは外す */
+  const allEmpty = ISSUER_FIELDS.every(id => id === "bankKind" || !$(id).value);
   if(allEmpty && hasSavedIssuerInfo() && loadIssuerInfo()){
     updateIssuerStorageControls();
     $("clearSavedBtn").focus();

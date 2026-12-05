@@ -1296,6 +1296,17 @@ header.top h1 .edition{
   font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.08em;
   background:var(--ink);color:#fff;
 }
+/* 手順一の「この端末に保存する」の箱。保存前は点線の箱、保存中は緑の箱 */
+.save-box{border:1.5px dashed var(--line);border-radius:10px;padding:10px 14px;margin:0 0 16px;background:#fff}
+.save-box[hidden]{display:none}
+.save-box .save-note{font-size:12px;color:var(--ink-soft);margin-top:4px;line-height:1.6;text-align:left}
+.save-box.is-on{border:1.5px solid #3E8E5A;background:#EEF7F0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.save-box.is-on[hidden]{display:none}
+.save-box.is-on .save-main{flex:1;min-width:200px}
+.save-box.is-on .save-main b{font-size:14px;color:#2C6B43}
+.save-box.is-on .save-note{margin-top:2px}
+.save-stop{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-size:12px;
+  font-family:inherit;color:var(--ink);cursor:pointer}
 /* ---------- ミサキカク専用だけの指定 ---------- */
 /* 固定の宛先・固定の消費税の扱いを、入力欄ではなく決まった文字として見せる箱 */
 .fixed-to{
@@ -1336,7 +1347,18 @@ header.top h1 .edition{
 <!-- ================= STEP 1 ================= -->
 <section class="step" id="step1">
   <div class="step-head"><div class="num">一</div><h2>あなたの情報(差出人)</h2></div>
-  <p class="step-desc">「誰からの請求か」を伝える部分です。<b>既定では端末に保存しません。</b><br><label class="checkline" style="display:inline-flex;margin-top:5px"><input type="checkbox" id="saveIssuerChk">この端末・このブラウザに発行者情報と口座情報を保存する</label> <button type="button" id="loadSavedBtn" hidden style="border:none;background:none;color:var(--ink-soft);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit">保存内容を読み込む</button> <button type="button" id="clearSavedBtn" hidden style="border:none;background:none;color:var(--shu);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;font-family:inherit">保存内容を削除</button></p>
+  <p class="step-desc">「誰からの請求か」を伝える部分です。</p>
+  <!-- この端末への保存。保存していないときは saveOff(チェック)、保存しているときは saveOn(状態の表示と、やめるボタン)を出す。
+       保存中にチェックを見せないのは、押し間違いで保存内容を消さないため(2026-12-05、岬さんの判断) -->
+  <div class="save-box" id="saveOff">
+    <label class="checkline"><input type="checkbox" id="saveIssuerChk">この端末・このブラウザに保存する</label>
+    <div class="save-note">お名前・連絡先・口座情報を保存します。保存しておくと、次に開いたとき自動で入ります。保存しなければ、閉じると消えます。</div>
+  </div>
+  <div class="save-box is-on" id="saveOn" hidden>
+    <div class="save-main"><b>✓ この端末に保存しています</b>
+      <div class="save-note">次に開いたとき、自動で入ります。書き換えると、その内容で保存し直します。</div></div>
+    <button type="button" id="clearSavedBtn" class="save-stop">保存をやめて削除</button>
+  </div>
 
   <div class="field">
     <label for="fromName">お名前<span class="req">必須</span></label>
@@ -2837,35 +2859,45 @@ document.addEventListener("input", restorePrintScroll, {capture:true});
 
 /* ---------- 発行者情報の端末保存(localStorage) ----------
    口座情報を含むため、初期状態では保存しない。保存を明示的に選んだ場合だけ
-   この端末・このブラウザに保存する。 */
+   この端末・このブラウザに保存する。
+   保存してあれば、ページを開いたときに自動で入力欄へ入れる(2026-12-05、岬さんの判断。
+   それまでは「保存内容を読み込む」を押す形で、読み込もうとしてチェックを押し、空欄で
+   上書きしてしまう事故が起きやすかった)。
+   保存しているかどうかは、チェック saveIssuerChk の入り切りで持つ。保存中はチェックを
+   画面に出さず、「保存をやめて削除」ボタンから、確認のうえでやめる。 */
 /* sealChar(角印に入れる文字)は名前の一部なので、発行者情報と同じ扱いにする
-   (保存を選んだときだけ保存し、「保存内容を削除」で一緒に消える)。 */
+   (保存を選んだときだけ保存し、「保存をやめて削除」で一緒に消える)。 */
 const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankType","bankHolder","sealChar"];
 const ISSUER_STORAGE_KEY = "invoiceTool_issuerInfo_v1";
 function hasSavedIssuerInfo(){
   try{ return !!localStorage.getItem(ISSUER_STORAGE_KEY); }catch(e){ return false; }
 }
 function updateIssuerStorageControls(){
-  const exists = hasSavedIssuerInfo();
-  $("loadSavedBtn").hidden = !exists;
-  $("clearSavedBtn").hidden = !exists;
+  const on = $("saveIssuerChk").checked;
+  $("saveOff").hidden = on;
+  $("saveOn").hidden = !on;
 }
 
+/* 保存できたら true。保存を選んでいないとき・保存できなかったときは false */
 function saveIssuerInfo(){
-  if(!$("saveIssuerChk").checked) return;
+  if(!$("saveIssuerChk").checked) return false;
   try{
     const data = {};
     ISSUER_FIELDS.forEach(id => { data[id] = $(id).value; });
     localStorage.setItem(ISSUER_STORAGE_KEY, JSON.stringify(data));
     updateIssuerStorageControls();
-  }catch(e){ /* プライベートブラウジング等で保存できない場合は何もしない */ }
+    return true;
+  }catch(e){ return false; /* プライベートブラウジング等で保存できない場合 */ }
 }
+/* 保存内容を入力欄へ入れる。入れられたら true。
+   中身が壊れている(項目の入れ物の形でない)ときは、何も入れずに false を返す。文字でない値は無視する。 */
 function loadIssuerInfo(){
   try{
     const raw = localStorage.getItem(ISSUER_STORAGE_KEY);
     if(!raw) return false;
     const data = JSON.parse(raw);
-    ISSUER_FIELDS.forEach(id => { if(data[id]) $(id).value = data[id]; });
+    if(!data || typeof data !== "object" || Array.isArray(data)) return false;
+    ISSUER_FIELDS.forEach(id => { if(typeof data[id] === "string" && data[id]) $(id).value = data[id]; });
     return true;
   }catch(e){ return false; }
 }
@@ -2884,29 +2916,51 @@ $("sealChar").addEventListener("change", () => {
   }
 });
 $("saveIssuerChk").addEventListener("change", () => {
-  if($("saveIssuerChk").checked){
-    saveIssuerInfo();
-  } else {
-    try{ localStorage.removeItem(ISSUER_STORAGE_KEY); }catch(e){}
+  if(!$("saveIssuerChk").checked){ updateIssuerStorageControls(); return; }
+  /* 入力欄がすべて空で、すでに保存内容がある場合は、空で上書きせず、保存内容を入れる。
+     ふつうは開いたときに自動で入っているので起きないが、別のタブで保存した直後などの備え。 */
+  const allEmpty = ISSUER_FIELDS.every(id => !$(id).value);
+  if(allEmpty && hasSavedIssuerInfo() && loadIssuerInfo()){
     updateIssuerStorageControls();
-  }
-});
-$("loadSavedBtn").addEventListener("click", () => {
-  if(loadIssuerInfo()){
-    $("saveIssuerChk").checked = true;
+    $("clearSavedBtn").focus();
     updateAll();
+    return;
   }
+  if(!saveIssuerInfo()){
+    /* プライベートブラウジングなどで保存できなかった。保存中の表示にしない */
+    $("saveIssuerChk").checked = false;
+    alert("このブラウザでは保存できませんでした(プライベートモードなどでは保存できないことがあります)。");
+  }
+  updateIssuerStorageControls();
+  /* 押したチェックが画面から消えるので、キーボードで操作している人のために、代わりに出たボタンへ移す */
+  if($("saveIssuerChk").checked) $("clearSavedBtn").focus();
 });
+/* 保存をやめる。押し間違いで消えないよう、必ず確認する。
+   画面に入力してある内容は消さない(消えるのは、この端末に保存した控えだけ)。 */
 $("clearSavedBtn").addEventListener("click", () => {
-  if(!confirm("この端末に保存されている「あなたの情報」を削除します。よろしいですか?")) return;
+  if(!confirm("この端末に保存した「あなたの情報」を削除して、保存をやめます。よろしいですか?\n(いま画面に入力されている内容は、そのまま残ります)")) return;
   try{ localStorage.removeItem(ISSUER_STORAGE_KEY); }catch(e){}
-  ISSUER_FIELDS.forEach(id => { $(id).value = ""; });
+  if(hasSavedIssuerInfo()){
+    /* 消せなかった。保存中の表示のままにする(消えたように見せない) */
+    alert("保存内容を削除できませんでした。ブラウザの設定から、このサイトのデータを削除してください。");
+    return;
+  }
   $("saveIssuerChk").checked = false;
   updateIssuerStorageControls();
-  updateAll();
+  $("saveIssuerChk").focus();
+});
+/* 同じブラウザの別のタブ(ミサキカク用と一般用は保存先が同じ)で保存をやめた・始めたときに合わせる。
+   合わせないと、別のタブで消したあと、こちらで1文字打っただけで保存内容がまた作られてしまう。
+   入力欄の中身は書き換えない(入力の途中かもしれないため)。 */
+window.addEventListener("storage", (e) => {
+  if(e.key !== ISSUER_STORAGE_KEY && e.key !== null) return;
+  $("saveIssuerChk").checked = hasSavedIssuerInfo();
+  updateIssuerStorageControls();
 });
 
 /* ---------- boot ---------- */
+/* 保存内容があれば、開いたときに自動で入れる */
+if(loadIssuerInfo()) $("saveIssuerChk").checked = true;
 updateIssuerStorageControls();
 renderItems();
 updateAll();

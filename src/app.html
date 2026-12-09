@@ -1300,6 +1300,9 @@ header.top h1 .edition{
   font-family:var(--font-body);font-size:13px;font-weight:700;letter-spacing:.08em;
   background:var(--ink);color:#fff;
 }
+/* 題名のすぐ下に置く、もう一方のページへの案内(ミサキカク用 → 一般用) */
+header.top p.other-edition{margin:10px 0 0;font-size:13px;color:var(--ink)}
+header.top p.other-edition a{display:inline-block;color:var(--shu);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 /* 入力欄と短い選択欄を横に並べる行(口座種別+口座番号、宛名+敬称) */
 .field .pick-row{display:flex;gap:8px;align-items:stretch}
 .field .pick-row input{flex:1;min-width:0}
@@ -1355,6 +1358,7 @@ header.top h1 .edition{
   <h1>らくらく請求書<span class="edition">一般用</span></h1>
 <!-- @@else -->
   <h1>らくらく請求書<span class="edition">ミサキカク用</span></h1>
+  <p class="other-edition">ミサキカク以外の主催者に出す請求書は <a href="general/">らくらく請求書(一般用)</a> へ</p>
 <!-- @@endif -->
   <p class="lead">出演料の請求書を、解説つきで一歩ずつ作れるツールです。<br>入力すると、プレビューにすぐ反映されます。</p>
   <p class="browser-note"><span>🌐</span><span><b>Chrome</b>で開いてお使いください。ほかのブラウザではPDFの保存やレイアウトが崩れることがあります。</span></p>
@@ -1491,7 +1495,6 @@ header.top h1 .edition{
     <div class="fixed-to"><b>ミサキカク 御中</b></div>
     <input type="hidden" id="toName" value="ミサキカク 御中">
     <input type="hidden" id="toAddr" value="">
-    <div class="hint">ミサキカク以外の主催者に出す請求書は、<a href="general/">らくらく請求書(一般用)</a>で作れます。</div>
   </div>
 
   <div class="field">

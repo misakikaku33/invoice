@@ -1307,6 +1307,11 @@ header.top p.other-edition a{display:inline-block;color:var(--shu);font-weight:7
 .field .pick-row{display:flex;gap:8px;align-items:stretch}
 .field .pick-row input{flex:1;min-width:0}
 .field .pick-row select{flex:none;width:auto;min-width:84px}
+.field .pick-row input.branch-no{flex:none;width:104px}
+/* 支店番号・口座番号の欄の下に出す知らせ(0を足した・桁が合わない) */
+.field .num-msg{font-size:12px;color:var(--ink-soft);margin-top:4px}
+.field .num-msg:empty{display:none}
+.field .num-msg.is-bad{color:var(--shu);font-weight:700}
 /* 手順一の「この端末に保存する」の箱。保存前は点線の箱、保存中は緑の箱 */
 .save-box{border:1.5px dashed var(--line);border-radius:10px;padding:10px 14px;margin:0 0 16px;background:#fff}
 .save-box[hidden]{display:none}
@@ -1442,17 +1447,22 @@ header.top p.other-edition a{display:inline-block;color:var(--shu);font-weight:7
     <label>振込先口座<span class="req">必須</span></label>
     <div class="grid2">
       <input type="text" id="bankName" aria-label="銀行名" placeholder="銀行名(例:◯◯銀行)">
-      <input type="text" id="bankBranch" aria-label="支店名" placeholder="支店名(例:渋谷支店)">
+      <div class="pick-row">
+        <input type="text" id="bankBranch" aria-label="支店名" placeholder="支店名(例:渋谷支店)">
+        <input type="text" id="bankBranchNo" class="branch-no" inputmode="numeric" autocomplete="off" aria-label="支店番号(3桁の数字)" aria-describedby="bankBranchNoMsg" placeholder="番号(3桁)">
+      </div>
     </div>
     <div class="grid2" style="margin-top:8px">
       <!-- 口座の種別は選択制(2026-12-05、岬さんの判断。初期値は普通)。口座番号の入力欄の id が bankType なのは、
            種別と番号を1つの欄に書いていた頃の名残(保存内容の項目名と合わせるため、変えていない) -->
       <div class="pick-row">
-        <select id="bankKind" aria-label="口座種別"><option value="普通" selected>普通</option><option value="当座">当座</option></select>
-        <input type="text" id="bankType" aria-label="口座番号" placeholder="口座番号(例:1234567)">
+        <select id="bankKind" aria-label="口座種別"><option value="普通" selected>普通</option><option value="当座">当座</option><option value="貯蓄">貯蓄</option></select>
+        <input type="text" id="bankType" inputmode="numeric" autocomplete="off" aria-label="口座番号(7桁の数字)" aria-describedby="bankTypeMsg" placeholder="口座番号(7桁)">
       </div>
       <input type="text" id="bankHolder" aria-label="口座名義カナ" placeholder="口座名義カナ(例:ミサキ ハナコ)">
     </div>
+    <div class="num-msg" id="bankBranchNoMsg" role="status"></div>
+    <div class="num-msg" id="bankTypeMsg" role="status"></div>
     <div class="hint">口座名義は通帳・アプリに表示される<b>カタカナ表記そのまま</b>を書きます。1文字違うと振込エラーになることがあります。</div>
   </div>
 </section>
@@ -2345,7 +2355,9 @@ function renderSheet(c){
 /* @@endif */
 
   const bankParts = [];
-  if($("bankName").value || $("bankBranch").value) bankParts.push([esc($("bankName").value), esc($("bankBranch").value)].filter(Boolean).join("　"));
+  const branchNo = $("bankBranchNo").value.trim();
+  const bankLine = [esc($("bankName").value), esc($("bankBranch").value), branchNo ? "(支店番号 " + esc(branchNo) + ")" : ""].filter(Boolean).join("　");
+  if(bankLine) bankParts.push(bankLine);
   /* 口座番号の前に、選んだ種別を付ける。ただし欄に数字と空白以外の文字があるとき
      (「貯蓄 1234567」、ゆうちょ銀行の「12340-1234567」など、自分で種別や記号まで書いた場合)は、
      書いてあるとおりに出す(「普通 貯蓄 1234567」のような食い違いを出さないため)。 */
@@ -2416,7 +2428,8 @@ function renderSheet(c){
 
 /* ---------- progress rail ---------- */
 function updateRail(c){
-  const s1 = $("fromName").value && $("bankName").value && $("bankType").value && $("bankHolder").value;
+  const s1 = $("fromName").value && $("bankName").value && isDigits($("bankType").value, 7) && $("bankHolder").value
+    && (!$("bankBranchNo").value.trim() || isDigits($("bankBranchNo").value, 3));
   const s2 = !!$("toName").value.trim();
 /* @@if general */
   /* 一般用:消費税の扱いを選ぶまで金額が出ないので、③の完了は「品目に内容と金額が入っているか」で見る */
@@ -2487,17 +2500,17 @@ const LIVE_MAP = {
   fromName:".from-name", fromAddr:".inv-from", fromTel:".inv-from", fromMail:".inv-from", fromInvoiceNo:".inv-from",
   toName:".to-name", toAddr:".to-addr", subject:".inv-subject",
   perfDate:".inv-meta", issueDate:".inv-meta", invNo:".inv-meta", dueDate:".inv-meta",
-  bankName:".inv-bank", bankBranch:".inv-bank", bankKind:".inv-bank", bankType:".inv-bank", bankHolder:".inv-bank", toHonorific:".to-name",
+  bankName:".inv-bank", bankBranch:".inv-bank", bankBranchNo:".inv-bank", bankKind:".inv-bank", bankType:".inv-bank", bankHolder:".inv-bank", toHonorific:".to-name",
   notes:".inv-notes", greetMsg:".inv-greetmsg", withholdChk:"table.inv-totals", sealChar:".inv-seal"
 };
 /* まだ空欄で、紙面にその場所がないときに、代わりに示す場所(入る位置のすぐ近く) */
 const LIVE_FALLBACK = {
   subject:".inv-greeting", toAddr:".to-name", notes:".inv-summary-area", greetMsg:".inv-summary-area", sealChar:".from-name",
-  bankName:".inv-summary-area", bankBranch:".inv-summary-area", bankKind:".inv-summary-area", bankType:".inv-summary-area", bankHolder:".inv-summary-area"
+  bankName:".inv-summary-area", bankBranch:".inv-summary-area", bankBranchNo:".inv-summary-area", bankKind:".inv-summary-area", bankType:".inv-summary-area", bankHolder:".inv-summary-area"
 };
 /* 代わりの場所のうち、左から何割だけを示すか。振込先は、合計欄の左どなり(横幅の45%)に入るので、
    空欄のうちは、その入る場所だけを囲む(行全体を囲むと、合計欄を指しているように見える) */
-const LIVE_FALLBACK_W = {bankName:.45, bankBranch:.45, bankKind:.45, bankType:.45, bankHolder:.45};
+const LIVE_FALLBACK_W = {bankName:.45, bankBranch:.45, bankBranchNo:.45, bankKind:.45, bankType:.45, bankHolder:.45};
 let liveFracW = 1;
 function liveTarget(el){
   liveFracW = 1;
@@ -3191,21 +3204,53 @@ document.addEventListener("input", restorePrintScroll, {capture:true});
    画面に出さず、「保存をやめて削除」ボタンから、確認のうえでやめる。 */
 /* sealChar(角印に入れる文字)は名前の一部なので、発行者情報と同じ扱いにする
    (保存を選んだときだけ保存し、「保存をやめて削除」で一緒に消える)。 */
-const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankKind","bankType","bankHolder","sealChar"];
+const ISSUER_FIELDS = ["fromName","fromAddr","fromTel","fromMail","fromInvoiceNo","bankName","bankBranch","bankBranchNo","bankKind","bankType","bankHolder","sealChar"];
 /* 口座番号の欄(bankType)が「普通 1234567」「当座 123」のように種別から始まっていたら、
    種別を選択欄(bankKind)へ移し、欄には番号だけを残す。
    種別と番号を1つの欄に書いていた頃の保存内容と、くせで種別まで打った場合のため。
    種別が読み取れない内容は、そのまま残す(消さない)。移したら true。 */
 function normalizeBankType(){
   const el = $("bankType");
-  const m = el.value.match(/^[\s\u3000]*(普通|当座)(?:預金)?[\s\u3000・:：/／-]*(.*)$/);
+  const m = el.value.match(/^[\s\u3000]*(普通|当座|貯蓄)(?:預金)?[\s\u3000・:：/／-]*(.*)$/);
   if(!m) return false;
   $("bankKind").value = m[1];
   el.value = m[2].trim();
   return true;
 }
+/* 支店番号は3桁、口座番号は7桁の数字(2026-12-30、岬さんの判断)。
+   入力を終えた時点で、全角の数字を半角にし、空白とハイフンを除く。変換の途中では触らない。
+   口座番号が7桁に足りないときは頭に0を足し、足したことを知らせる。
+   それ以外の合わない内容は、勝手に削らず、そのまま残して知らせる。 */
+function isDigits(v, n){ return /^[0-9]+$/.test(v) && v.length === n; }
+function tidyNumber(id, len, name, pad){
+  const el = $(id), msg = $(id + "Msg");
+  let v = el.value.normalize("NFKC").replace(/[\s\-‐−–—ー]/g, "");
+  let text = "", bad = false;
+  if(!/^[0-9]*$/.test(v)){ v = el.value; bad = true; text = name + "は" + len + "桁の数字で入力してください。"; }
+  else if(pad && v && v.length < len){
+    const before = v;
+    v = v.padStart(len, "0");
+    text = "口座番号が" + before.length + "桁だったので、頭に0を足して「" + v + "」にしました。打ち漏れがないか確認してください。";
+  }
+  else if(v && v.length !== len){ bad = true; text = name + "は" + len + "桁の数字です(いま" + v.length + "桁)。"; }
+  el.value = v;
+  msg.textContent = text;
+  msg.classList.toggle("is-bad", bad);
+  el.setAttribute("aria-invalid", bad ? "true" : "false");
+}
+function tidyBankNumbers(){
+  normalizeBankType();
+  tidyNumber("bankType", 7, "口座番号", true);
+  tidyNumber("bankBranchNo", 3, "支店番号", false);
+}
 $("bankType").addEventListener("change", () => {
-  if(normalizeBankType()){ saveIssuerInfo(); updateAll(); }
+  normalizeBankType();
+  tidyNumber("bankType", 7, "口座番号", true);
+  saveIssuerInfo(); updateAll();
+});
+$("bankBranchNo").addEventListener("change", () => {
+  tidyNumber("bankBranchNo", 3, "支店番号", false);
+  saveIssuerInfo(); updateAll();
 });
 const ISSUER_STORAGE_KEY = "invoiceTool_issuerInfo_v1";
 function hasSavedIssuerInfo(){
@@ -3239,7 +3284,7 @@ function loadIssuerInfo(){
     ISSUER_FIELDS.forEach(id => { if(typeof data[id] === "string" && data[id]) $(id).value = data[id]; });
     /* 選択欄にない種別が入っていたら、初期値の「普通」に戻す */
     if(!$("bankKind").value) $("bankKind").value = "普通";
-    normalizeBankType();
+    tidyBankNumbers();
     return true;
   }catch(e){ return false; }
 }
